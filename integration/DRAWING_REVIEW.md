@@ -41,3 +41,9 @@ De gedeelde renderer bewaart de volledige oorspronkelijke planpagina als vectori
 
 
 Bij een verschil tussen plotcode en gestempelde identiteit gaat de expliciete ELEMENTNR-cel voor bij bronvergelijking. Een G-code in een plotvoettekst bewijst geen W-blad of verwijzing naar hetzelfde elementnummer zonder G. Gebruik geen andere tekening met een toevallig gelijk nummer. Bladrol, overlappende tegenstrijdige nummers en niet-bewezen identiteit blijven handmatige controle; een herstelde tekeningidentiteit keurt geen artikel of maat goed.
+
+## Productiecontrolerapport met maatkaders
+
+- Gebruik in LocalChat `pdfcontrol_start_check` met `report_type=production` voor de opgegeven bron-PDF's. Voor een volledig project inventariseer je de bron-PDF's en neem je de bevestigde revisies mee. Hergebruik een afgeronde controle met `pdfcontrol_regenerate_report` en hetzelfde rapporttype.
+- Kies in PDFCONTROL bij **Resultaten & rapporten** **Productiecontrolerapport** om gecontroleerde bladen opnieuw te gebruiken, of **Productiecontrole PDF_NOU** om de ingevoerde PDF's eerst in een aparte controle te verwerken. Het rapport bevat uitsluitend volledige bladen, geordend per project, met rode kaders voor ontbrekende maten en oranje kaders voor maatvoering ter controle. Bladen zonder kader blijven in de set.
+- Koppel praktijkmeldingen aan projectnummer, merk, revisie, aanzicht en de eindpunten van de maatlijn. Een maat in een losse PDF-annotatie is bewijs voor de plaats van de melding, maar bevestigt de maat in het tekenbestand niet. Plaats bij een onzekere locatie geen kader. Gebruik de gewone controleresultaten voor de andere bevindingen en behoud de originele bron-PDF.

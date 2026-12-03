@@ -237,6 +237,10 @@ TOOLS.append(tool('pdfcontrol_cancel_job','Anuleaza un job PDFCONTROL; rezultate
                   {'project':SCHEMA_PROJECT,'job_id':{'type':'string'}},['project','job_id'],False))
 
 for definition in TOOLS:
+    if definition['name'] in {'pdfcontrol_start_check','pdfcontrol_start_workflow','pdfcontrol_regenerate_report'}:
+        definition['inputSchema']['properties']['report_type']={
+            'type':'string','enum':['general','production'],'default':'general',
+            'description':'production: Productiecontrolerapport, planse grupate pe proiect, doar chenare de cote, în olandeză. Pentru tot proiectul selecteaza PDF-urile sursa din inventar.'}
     if definition['name'] in {'pdfcontrol_start_check','pdfcontrol_start_workflow'}:
         definition['inputSchema']['properties']['factory']={'type':'string','enum':['soest','alphen','veenoord','lelystad'],
             'description':'Fabrica confirmata a lotului; nu o deduce din litera discului. Optional.'}
@@ -438,7 +442,10 @@ def live_record(path):
     if record.get('status') in {'pending','running'} and pid.is_file():
         try:alive=process_alive(int(pid.read_text(encoding='ascii')))
         except (ValueError,OSError):alive=True
-        if not alive:record.update(status='failed',error='Procesul motorului s-a oprit neasteptat; rezultatele nu sunt confirmate.')
+        if not alive:
+            record=read_record(path)
+            if record.get('status') in {'pending','running'}:
+                record.update(status='failed',error='Procesul motorului s-a oprit neasteptat; rezultatele nu sunt confirmate.')
     return record
 
 def job_results(project,record,folder):
@@ -680,12 +687,7 @@ def run_tool(name,args):
         if type(delay) is not int or not 0<=delay<=20 or type(offset) is not int or offset<0:raise ValueError('Paginare/asteptare invalida.')
         until=time.monotonic()+delay
         while True:
-            record=read_record(path)
-            if record['status'] in {'pending','running'} and (path.parent/'worker.pid').is_file():
-                try:alive=process_alive(int((path.parent/'worker.pid').read_text(encoding='ascii')))
-                except (ValueError,OSError):alive=True
-                if not alive:
-                    record.update(status='failed',error='Procesul motorului s-a oprit neasteptat; rezultatele nu sunt confirmate.');break
+            record=live_record(path)
             if record['status'] not in {'pending','running'} or time.monotonic()>=until:break
             time.sleep(.25)
         return public_record(record,offset)
@@ -694,6 +696,8 @@ def run_tool(name,args):
     if factory is not None and factory not in {'soest','alphen','veenoord','lelystad'}:raise ValueError('Fabrica invalida.')
     include=args.get('include_drawings',True)
     if type(include) is not bool:raise ValueError('include_drawings trebuie boolean.')
+    report_type=args.get('report_type','general')
+    if report_type not in {'general','production'}:raise ValueError('Tip de raport invalid.')
     if operation=='report':
         previous=job_file(project,args['job_id']);parent=read_record(previous)
         if parent.get('status') not in {'done','partial'} or not (previous.parent/'engine/checked/resultaten.json').is_file():
@@ -713,7 +717,7 @@ def run_tool(name,args):
     if not run.parent.resolve().is_relative_to(project):raise ValueError('Folderul Controle iese din proiect.')
     run.mkdir(parents=True)
     record={'project':args['project'],'job_id':identifier,'operation':operation,'status':'pending','files':files,'groups':groups,
-            'sources_sha256':hashes,'factory':factory,'include_drawings':include,'parent_job':parent_job,'transfer_approved':False,'run_folder':str(run)}
+            'sources_sha256':hashes,'factory':factory,'include_drawings':include,'report_type':report_type,'parent_job':parent_job,'transfer_approved':False,'run_folder':str(run)}
     atomic(run/'job.json',record)
     env=dict(os.environ,PDFCONTROL_PACKAGE=str(PACKAGE),PDFCONTROL_PROJECTS_ROOT=str(PROJECTS),PDFCONTROL_PRODUCTIE_ROOT=str(PROJECTS))
     try:
@@ -853,7 +857,14 @@ def worker(number,identifier):
             progress('report');results=engine/'checked/resultaten.json'
             if not results.is_file():raise ValueError('Motorul nu a produs resultaten.json.')
             import mbs_rapport
-            info=mbs_rapport.genereer(uit_pad=str(run/'RAPPORT.pdf'),tekeningen_bijvoegen=record['include_drawings'],alleen_problemen=False,voortgang=lambda *a:progress('report',item=str(a)))
+            if record.get('report_type')=='production':
+                from mbs_dimension_report import generate
+                info=generate(mbs_rapport.laad().get('tekeningen',[]), run/'Productiecontrolerapport.pdf',
+                              archived=operation=='report')
+                if not info.get('pad'):
+                    raise ValueError('Geen volledige gecontroleerde bronbladen voor het productiecontrolerapport.')
+            else:
+                info=mbs_rapport.genereer(uit_pad=str(run/'RAPPORT.pdf'),tekeningen_bijvoegen=record['include_drawings'],alleen_problemen=False,voortgang=lambda *a:progress('report',item=str(a)))
             record.update(summary=summary,results=str(results),report=info['pad'],report_info=info)
             partial=partial or bool(summary.get('mislukt')) or bool(summary.get('afgebroken')) or summary.get('verwerkt')!=summary.get('totaal')
         elif operation=='compare':
@@ -868,7 +879,14 @@ def worker(number,identifier):
             before=sha(previous_results)
             import mbs_rapport
             mbs_rapport.CHECKED=str(previous_results.parent);mbs_rapport.GEGEVENS=str(previous_results)
-            info=mbs_rapport.genereer(uit_pad=str(run/'RAPPORT.pdf'),tekeningen_bijvoegen=record['include_drawings'],alleen_problemen=False,voortgang=lambda *a:progress('report',item=str(a)))
+            if record.get('report_type')=='production':
+                from mbs_dimension_report import generate
+                info=generate(mbs_rapport.laad().get('tekeningen',[]), run/'Productiecontrolerapport.pdf',
+                              archived=operation=='report')
+                if not info.get('pad'):
+                    raise ValueError('Geen volledige gecontroleerde bronbladen voor het productiecontrolerapport.')
+            else:
+                info=mbs_rapport.genereer(uit_pad=str(run/'RAPPORT.pdf'),tekeningen_bijvoegen=record['include_drawings'],alleen_problemen=False,voortgang=lambda *a:progress('report',item=str(a)))
             if sha(previous_results)!=before:raise ValueError('Rezultatele sursa s-au schimbat.')
             record.update(report=info['pad'],report_info=info,results=str(previous_results))
             partial=parent.get('status')=='partial'
@@ -877,6 +895,7 @@ def worker(number,identifier):
             record['parent_engine_fingerprint']=parent.get('engine_fingerprint')
         status_reports=record.get('report_info',{}).get('reports_by_status',{})
         missing_drawings=sum(len(entry.get('ontbrekende_bijlagen',[])) for entry in status_reports.values())
+        missing_drawings+=len(record.get('report_info',{}).get('ontbrekende_bijlagen',[]))
         if missing_drawings:
             partial=True
             record.setdefault('limitation_codes',[]).append('report_drawings_missing')
