@@ -18,6 +18,7 @@ REVIEW = frozenset({
     "MAATVOERING_ONLEESBAAR", "SPARING_DIKTE_ONDUIDELIJK",
     "SPARING_3D_ONDUIDELIJK", "ARTIKEL_HERKEND_PLAATSMAAT_ONBEVESTIGD",
     "BUIGMAAT_CONTROLEREN", "KOZIJNMAAT_VERSCHIL", "MAATKETEN_KOPPELING_CONTROLEREN",
+    "PLAATSMAAT_KOPPELING_ONBEVESTIGD",
     "MAATRICHTING_ONDUIDELIJK", "WAPENINGSLENGTE_TE_KORT",
     "MAAT_ALLEEN_PDF_ANNOTATIE", "PLAATSMAAT_GAIN_MV50_ONBEVESTIGD", "TOTAALMAAT_ONBEVESTIGD",
 })
@@ -81,7 +82,12 @@ def _clean_sheet(page, records, name, counts, archived):
         if (rect.is_empty or not page.rect.contains(rect)
                 or not all(math.isfinite(value) for value in rect)):
             continue
-        if any(bounds.intersects(rect * rotate) for rotate, bounds, *_ in tables):
+        if info.get("title", "").endswith(" [renvooi]"):
+            rect = layout._table_mark_rect(rect, {"article": article, "table": True}, tables, padding=.4)
+            if rect is None:
+                continue
+        elif (not info.get("title", "").endswith(" [renvooitekst]")
+              and any(bounds.intersects(rect * rotate) for rotate, bounds, *_ in tables)):
             continue
         missing = code in MISSING and candidates[key] == {"FOUT"}
         boxes.append((rect, missing, code, article, message))

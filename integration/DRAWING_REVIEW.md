@@ -56,3 +56,8 @@ Koppel een WhatsApp-foto aan het project, het merk, de revisie en het aanzicht i
 ### Buitenmaten en positie van Gain en MV50
 
 Controleer bij een gesloten hoofdcontour de volle maatlijn en het maatgetal samen. Een schaalschatting is een aanwijzing voor handcontrole. Voor Gain en MV50 zijn parallelle ketens of een algemene maatketen geen tweede positie-as. Een eigen maatketen uit een andere aanzicht- of asrichting kan wel bewijs leveren. Vergelijk praktijkmeldingen op project, merk, revisie en positie. Herhaalde bladen tellen als één praktijkgeval.
+
+
+### Positieassen uit geprojecteerde maatstrepen
+
+Een afzonderlijke ronde sparing kan met twee haakse maatketens worden bevestigd als de maatstrepen naar het middelpunt van hetzelfde symbool wijzen. Verifieer de diameter op schaal, de nulrand en beide maatgetallen. Neem de Y-maat alleen over uit de keten met de juiste nulrand. Een ontbrekend bewijs blijft een controlepunt. Leg voor ieder artikel de gevonden fysieke richtingen vast en houd algemene maatketens herkenbaar. Een nabije uitsparing, kous of conus draagt alleen een positie over als de fysieke koppeling is bevestigd.

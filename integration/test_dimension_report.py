@@ -140,3 +140,73 @@ assert _short_extension([base_line, ext_line, *ticks], False, 128.8, 583.2, 608.
 assert not _short_extension([base_line, ext_line, ticks[0]], False, 128.8, 583.2, 608.1, 568)
 assert not _short_extension([base_line, *ticks], False, 128.8, 583.2, 608.1, 568)
 print("PASS: verplaatste maattekst op korte maatlijn vereist maatstrepen en verlenglijn")
+
+
+from mbs_axis_evidence import round_opening_xy
+
+with pdf.open() as sample:
+    page = sample.new_page(width=800, height=650)
+    k = 72 / (25.4 * 20)
+    x0, xc, yc = 120, 120 + 2400*k, 260
+    y0 = yc + 445*k
+    x_right, vertical_line, horizontal_line = 560, 590, 490
+    page.draw_circle(pdf.Point(xc,yc),160*k/2,width=.7)
+    page.draw_line((x0,y0),(x_right,y0),width=.7)
+    page.draw_line((x0,horizontal_line),(xc,horizontal_line),width=.2)
+    page.draw_line((xc,horizontal_line),(x_right,horizontal_line),width=.2)
+    for x in (x0,xc):
+        page.draw_line((x,horizontal_line-5),(x,horizontal_line+5),width=.2)
+    page.draw_line((vertical_line,yc),(vertical_line,y0),width=.2)
+    for y in (yc,y0):
+        page.draw_line((vertical_line-5,y),(vertical_line+5,y),width=.2)
+    main_title=pdf.Rect(325,520,395,535)
+    label=pdf.Rect(564,475,630,487)
+    words=[word((346,537,369,548),"1:20"),
+           word((265,478,315,490),"2400"),
+           word((579,281,590,298),"445",False),
+           word((594,y0-10,600,y0),"0")]
+    views=[dict(soort="boven",rect=main_title)]
+    row=dict(aantal_n=1,omschrijving="sparing Ø160")
+    spec=[("diameter",160)]
+    assert round_opening_xy(page,row,[label],words,views,spec)[:2]==(2400,445)
+    assert round_opening_xy(page,row,[label],words[:-1],views,spec) is None
+    assert round_opening_xy(page,row,[label],words,views,[("diameter",125)]) is None
+    assert round_opening_xy(page,dict(row,aantal_n=2),[label],words,views,spec) is None
+    wrong=[*words[:2], word((579,281,590,298),"455",False), words[-1]]
+    assert round_opening_xy(page,row,[label],wrong,views,spec) is None
+print("PASS: zelfstandige rondopeningassen, nulpuntsbewijs, verkeerde maat en dubbel aantal")
+
+
+from types import SimpleNamespace
+from mbs_axis_evidence import article_regions
+
+with pdf.open() as sample, pdf.open() as output:
+    page = sample.new_page(width=800,height=600)
+    page.insert_text((42,420),"Instortvoorzieningen")
+    page.insert_text((44,438),"Pos.")
+    page.insert_text((86,438),"Omschrijving")
+    page.insert_text((240,438),"Aantal")
+    page.insert_text((44,455),"S031")
+    page.insert_text((86,455),"Stekanker")
+    page.insert_text((240,455),"1")
+    page.insert_text((500,455),"UITGEWERKT DOOR")
+    row=dict(pos="S031",omschrijving="Stekanker",rect=pdf.Rect(43,441,255,460))
+    area=pdf.Rect(40,430,260,462)
+    review=SimpleNamespace(code="MAATVOERING_EEN_AS",ernst="FOUT",artikel="S031",
+                            tekst="Plaatsmaat controleren",rect=pdf.Rect(300,110,330,120))
+    review.positie_kaders=article_regions(review.code,review.artikel,[row],area,lambda item:item["pos"],page)
+    assert review.positie_kaders and review.positie_kaders[0][1]=="text-row"
+    assert review.positie_kaders[0][0].x1<200
+    layout.collect_finding(page,review)
+    mapped=layout.append_sheet(output,sample,0,marks=page._mbs_report_marks)
+    placed=list(mapped.annots())
+    assert len(placed)==2
+    assert any(a.info["title"].endswith(" [renvooitekst]") for a in placed)
+    assert all(not a.colors["fill"] for a in placed)
+    counts={"kaders":0,"ontbrekend":0,"controleren":0,"zonder_kader":0}
+    assert report._clean_sheet(mapped,[dict(code=review.code,ernst=review.ernst,
+                                             artikel=review.artikel,tekst=review.tekst)],
+                              "Proef",counts,False)
+    assert counts["kaders"]==2
+    assert len(list(mapped.annots()))==2
+print("PASS: apart artikelkader in de juiste regel blijft zichtbaar in productiecontrole")

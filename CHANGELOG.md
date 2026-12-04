@@ -1,3 +1,7 @@
+## 1.33.24 - Fysieke plaatsmaten per artikel
+
+- Koppel bij een herkenbare ronde uitsparing de maatstrepen op beide assen aan hetzelfde symbool, ook als maar één keten een naam draagt. Exporteer fysieke X-, Y- en Z-bronnen per artikel. Laat de controle van de koppeling met een Attema-doos open als die alleen uit nabijheid volgt. Markeer naast de maatketen ook het bevestigde symbool of, bij onzekere symboolkoppeling, de artikeltekst in het renvooi.
+
 ## 1.33.23 - Totale maatvoering en plaatsmaten
 
 - Controleer de buitenmaat van een herkenbare gesloten voorcontour op de aangegeven schaal. Controleer Gain en MV50 met eigen maatketens per fysieke as; parallelle en algemene maatketens geven geen definitieve vrijgave.

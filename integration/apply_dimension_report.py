@@ -41,6 +41,85 @@ def apply(root):
     bevindingen += controle_gaine_lengte(page, woorden)""")
         compile(edits[extra], str(extra), "exec")
 
+    if (extra.is_file() and (root / "mbs_axis_evidence.py").is_file()
+            and "from mbs_axis_evidence import round_opening_" not in edits.get(extra, extra.read_text(encoding="utf-8-sig"))):
+        change(extra, '        status.append({',
+               """        if directe is None and h_ketens and aantal_richtingen(assen) < 2:
+            from mbs_axis_evidence import round_opening_xy
+            bewijs = round_opening_xy(page, regel, primaire_labels, woorden, aanzichten,
+                                      _artikel_maten(regel["omschrijving"]))
+            if bewijs is not None:
+                x, y, _ = bewijs
+                assen = {f"Bovenaanzicht|{richting}": f"{asnaam} in Bovenaanzicht ({waarde} mm; maatstrepen op hetzelfde ronde symbool)"
+                         for richting, asnaam, waarde in (("H", "X", x), ("V", "Y", y))}
+                regel["positie_contour_bewijs"] = {"X": x, "Y": y}
+        status.append({""")
+        change(extra, '                    if voldoet or klasse == "buis":',
+               """                    if klasse == "doos" and voldoet and not kring:
+                        s["verdict"], s["tweede_onduidelijk"] = "CONTROLEREN", True
+                        s["note"] = ("De plaatsmaat van een nabijgelegen sparing of kegel is gevonden, "
+                                     "maar de fysieke koppeling met deze doos is niet bevestigd.")
+                        bevindingen.append(Bevinding("PLAATSMAAT_KOPPELING_ONBEVESTIGD", "CONTROLEREN",
+                                                     s["kort"], s["note"],
+                                                     rect=(s["labels"][0] if s["labels"] else s["regel"].get("rect")), bron="A"))
+                        continue
+                    if voldoet or klasse == "buis":""")
+        change(extra, '                    s["verdict"], s["note"], s["maat_onduidelijk"] = "CONTROLEREN", note, True',
+               """                    s["verdict"], s["note"], s["maat_onduidelijk"] = "CONTROLEREN", note, True
+                    s["positie_strikte_assen"] = sorted(axes)""")
+        change(extra, '            r["assen_fysiek"] = sorted(letters)',
+               """            r["assen_fysiek"] = sorted(letters)
+            expliciet = {value.split()[0] for key, value in s["assen"].items()
+                         if "|" in key and key.split("|")[-1] != "algemeen"
+                         and "(algemene maatketen)" not in value and value.split()
+                         and value.split()[0] in AS_UITLEG}
+            r["positie_eigen_assen"] = s.get("positie_strikte_assen", sorted(expliciet))
+            r["positie_bronnen"] = dict(s["assen"])""")
+        compile(edits[extra], str(extra), "exec")
+
+    layout = root / "mbs_report_layout.py"
+    if (extra.is_file() and layout.is_file() and (root / "mbs_axis_evidence.py").is_file()
+            and "finding.positie_kaders" not in edits.get(extra, extra.read_text(encoding="utf-8-sig"))):
+        change(extra, "            from mbs_axis_evidence import round_opening_xy",
+               "            from mbs_axis_evidence import round_opening_position")
+        change(extra, '            bewijs = round_opening_xy(page, regel, primaire_labels, woorden, aanzichten,',
+               '            bewijs = round_opening_position(page, regel, primaire_labels, woorden, aanzichten,')
+        change(extra, "            if bewijs is not None:\n                x, y, _ = bewijs",
+               """            if bewijs is not None:
+                x, y, symbool = bewijs
+                regel["positie_symbool_rect"] = list(symbool)
+            if bewijs is not None and y is not None:""")
+        change(extra, "    return bevindingen, (overzicht or regels)",
+               """    from mbs_axis_evidence import article_regions
+    for finding in bevindingen:
+        if finding.ernst in {"FOUT", "CONTROLEREN"}:
+            finding.positie_kaders = article_regions(finding.code, finding.artikel,
+                                                    overzicht or regels, tabelgebied, _toon, page)
+    return bevindingen, (overzicht or regels)""")
+        compile(edits[extra], str(extra), "exec")
+    if (layout.is_file() and (root / "mbs_axis_evidence.py").is_file()
+            and "getattr(finding, 'positie_kaders'" not in layout.read_text(encoding="utf-8-sig")):
+        change(layout, "    for region,ink,table in regions:",
+               """    extra_regions = getattr(finding, 'positie_kaders', ())
+    for region,table in extra_regions:
+        regions.append((region,color,table))
+    for region,ink,table in regions:""")
+        change(layout, "        if item not in marks:marks.append(item)",
+               """        role = next((role for box,role in extra_regions if role and box == region), False)
+        if role:
+            item["position_row"] = "tekst" if role == "text-row" else "rij"
+            item["table"] = role != "text-row"
+        if not any(all(old.get(key) == item[key] for key in ("code","article","bbox")) for old in marks):
+            marks.append(item)
+        elif item.get("position_row"):
+            for old in marks:
+                if all(old.get(key) == item[key] for key in ("code","article","bbox")):
+                    old["position_row"] = item["position_row"]
+                    old["table"] = item["table"]""")
+        change(layout, "annotation.set_info(title='Bevinding '+str(i),",
+               "annotation.set_info(title='Bevinding '+str(i)+(' [renvooitekst]' if mark.get('position_row') == 'tekst' else ' [renvooi]' if mark.get('position_row') else ''),")
+        compile(edits[layout], str(layout), "exec")
+
     checker = root / "mbs_pdf_checker_pdfcontrol.py"
     if checker.is_file() and "from mbs_dimension_report import pdf_measurements" not in checker.read_text(encoding="utf-8-sig"):
         change(checker, "    if vroege_bevindingen:\n", """    if extra is not None:
@@ -57,6 +136,21 @@ def apply(root):
 
     if vroege_bevindingen:
 """)
+        compile(edits[checker], str(checker), "exec")
+    if (checker.is_file() and (root / "mbs_axis_evidence.py").is_file()
+            and "positiebewijs: dict" not in edits.get(checker, checker.read_text(encoding="utf-8-sig"))):
+        change(checker, "    naam_catalogus: dict = None",
+               "    naam_catalogus: dict = None\n    positiebewijs: dict = None")
+        change(checker, "                naam_catalogus=o.get('naam_catalogus'),",
+               """                naam_catalogus=o.get('naam_catalogus'),
+                positiebewijs={"eigen_assen": o.get("positie_eigen_assen", []),
+                                "herkende_assen": o.get("assen_fysiek", []),
+                                "bronnen": o.get("positie_bronnen", {}),
+                                **({"contour_mm": o["positie_contour_bewijs"]}
+                                   if o.get("positie_contour_bewijs") else {})},""")
+        change(checker, '                         "status": r.status, "note": r.note,',
+               """                         "status": r.status, "note": r.note,
+                         **({"positiebewijs": r.positiebewijs} if r.positiebewijs is not None else {}),""")
         compile(edits[checker], str(checker), "exec")
     if 'soort == "productie_invoer"' in web.read_text(encoding="utf-8-sig"):
         for path, text in edits.items():
