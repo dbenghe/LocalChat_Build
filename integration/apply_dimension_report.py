@@ -120,6 +120,70 @@ def apply(root):
                "annotation.set_info(title='Bevinding '+str(i)+(' [renvooitekst]' if mark.get('position_row') == 'tekst' else ' [renvooi]' if mark.get('position_row') else ''),")
         compile(edits[layout], str(layout), "exec")
 
+    if (extra.is_file() and (root / "mbs_untagged_dimensions.py").is_file()
+            and "from mbs_untagged_dimensions import window_dimension_pair" not in edits.get(extra, extra.read_text(encoding="utf-8-sig"))):
+        change(extra, '        primaire_labels = zoek_labels(page, regel, tabelgebied)\n        labels = zoek_labels(page, regel, tabelgebied, regels=regels, toewijzing=toewijzing)',
+               """        primaire_labels = zoek_labels(page, regel, tabelgebied)
+        labels = zoek_labels(page, regel, tabelgebied, regels=regels, toewijzing=toewijzing)
+        if not labels:
+            merk = _kozijnmerk(regel["omschrijving"])
+            if merk and sum((_kozijnmerk(eigen["omschrijving"]) or "").casefold() == merk.casefold()
+                            for eigen in regels) == 1:
+                from mbs_untagged_dimensions import window_mark_with_size
+                labels = window_mark_with_size(merk, _artikel_maten(regel["omschrijving"]),
+                                               tekstregels(page), tabelgebied, _artikel_maten)""")
+        change(extra, "    found = []\n    contour_found = False", """    found = []
+    unlabelled = set()
+    contour_found = False""")
+        change(extra, "        x0,y0,x1,y1,width,height = inner\n        for horizontal, value",
+               """        x0,y0,x1,y1,width,height = inner
+        if re.search(r"kozijnsparing|kozijnmerk", regel["omschrijving"], re.I):
+            from mbs_untagged_dimensions import window_dimension_pair
+            pair = window_dimension_pair(page, woorden, tabelgebied, (x0,y0,x1,y1), width,height)
+            if pair is not None:
+                unlabelled.add((x0,y0,x1,y1))
+                bewijs_cache = getattr(page, "_mbs_directe_maat_bronnen", {})
+                for direction,value,bbox,caption in pair:
+                    bewijs_cache[(direction,value,tuple(bbox))] = caption
+                    found.append((direction,value,bbox))
+                page._mbs_directe_maat_bronnen = bewijs_cache
+                page._mbs_sparing_3d_view = getattr(page, "_mbs_sparing_3d_view", {})
+                page._mbs_sparing_3d_view[id(regel)] = {"soort":"voor","naam":"gevelcontour"}
+                continue
+        for horizontal, value""")
+        change(extra, "    return found if contour_found else None",
+               """    if unlabelled:
+        regel["kozijn_maatcontouren"] = len(unlabelled)
+    return found if contour_found else None""")
+        change(extra, '            r = dict(s["regel"])',
+               """            aantal = s["regel"].get("aantal_n") or 0
+            gekoppeld = s["regel"].get("kozijn_maatcontouren")
+            if s.get("verdict") == "OK" and gekoppeld and aantal > gekoppeld:
+                s["verdict"] = "CONTROLEREN"
+                note = (f"Beide richtingen zijn gekoppeld voor {gekoppeld} contour(en); "
+                        f"het renvooi noemt er {aantal}. Controleer de overige exemplaren.")
+                s["note"] += ". " + note
+                bevindingen.append(Bevinding("PLAATSMAAT_HERHALING_ONBEVESTIGD", "CONTROLEREN",
+                                             s["kort"], note, rect=s["labels"][0], bron="A"))
+            r = dict(s["regel"])""")
+        change(extra, """        # KERNCONTROLE: het artikel moet in TWEE richtingen vastliggen.""",
+               """        if (aantal_richtingen(s["assen"]) < 2 and
+                re.search(r"\\belektrakegel\\b", s["regel"]["omschrijving"], re.I)):
+            from mbs_untagged_dimensions import electrical_ordinate
+            bewijs = electrical_ordinate(page, woorden, s["labels"], tabelgebied)
+            if bewijs is not None:
+                positie, eind, _, _, _ = bewijs
+                s["assen"] = {"keten|H": f"X in eigen maatketen (ordinaat {positie} mm vanaf 0; eindordinaat {eind} mm)"}
+                s["verdict"], s["tweede_onduidelijk"] = "CONTROLEREN", True
+                s["note"] = (f"X = {positie} mm op de eigen maatketen. "
+                             "Controleer de tweede fysieke positie-as bij hetzelfde symbool.")
+                bevindingen.append(Bevinding("MAAT_NIET_TE_KOPPELEN", "CONTROLEREN",
+                                             s["kort"], s["note"], rect=s["labels"][0], bron="A"))
+                continue
+
+        # KERNCONTROLE: het artikel moet in TWEE richtingen vastliggen.""")
+        compile(edits[extra], str(extra), "exec")
+
     checker = root / "mbs_pdf_checker_pdfcontrol.py"
     if checker.is_file() and "from mbs_dimension_report import pdf_measurements" not in checker.read_text(encoding="utf-8-sig"):
         change(checker, "    if vroege_bevindingen:\n", """    if extra is not None:

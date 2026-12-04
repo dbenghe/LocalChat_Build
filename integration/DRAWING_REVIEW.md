@@ -61,3 +61,8 @@ Controleer bij een gesloten hoofdcontour de volle maatlijn en het maatgetal same
 ### Positieassen uit geprojecteerde maatstrepen
 
 Een afzonderlijke ronde sparing kan met twee haakse maatketens worden bevestigd als de maatstrepen naar het middelpunt van hetzelfde symbool wijzen. Verifieer de diameter op schaal, de nulrand en beide maatgetallen. Neem de Y-maat alleen over uit de keten met de juiste nulrand. Een ontbrekend bewijs blijft een controlepunt. Leg voor ieder artikel de gevonden fysieke richtingen vast en houd algemene maatketens herkenbaar. Een nabije uitsparing, kous of conus draagt alleen een positie over als de fysieke koppeling is bevestigd.
+
+
+### Maatgetallen zonder positienummer
+
+Gebruik een unieke benoemde kozijncontour, twee echte maatstrepen per as en overeenstemmende schaal. Lees de segmentmaat of bereken het verschil tussen twee ordinaten op dezelfde keten. Gebruik geen maat van een naburig artikel. Controleer bij meer exemplaren dan bewezen contouren de overige exemplaren. Een bevestigde eigen X-maat bij een elektrakegel zegt niets over de koppeling van de tweede as.

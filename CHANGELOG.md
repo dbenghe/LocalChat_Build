@@ -1,3 +1,7 @@
+## 1.33.25 - Maatketens zonder positienummer
+
+- Controleer bij kozijnen de contour tegen maatstrepen en verschillen tussen ordinaten in beide richtingen. Behoud twijfel bij een niet-bevestigde herhaling of tweede as; herken ook een eigen ordinaatketen van de elektrakegel.
+
 ## 1.33.24 - Fysieke plaatsmaten per artikel
 
 - Koppel bij een herkenbare ronde uitsparing de maatstrepen op beide assen aan hetzelfde symbool, ook als maar één keten een naam draagt. Exporteer fysieke X-, Y- en Z-bronnen per artikel. Laat de controle van de koppeling met een Attema-doos open als die alleen uit nabijheid volgt. Markeer naast de maatketen ook het bevestigde symbool of, bij onzekere symboolkoppeling, de artikeltekst in het renvooi.

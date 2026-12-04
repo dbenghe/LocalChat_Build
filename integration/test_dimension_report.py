@@ -210,3 +210,38 @@ with pdf.open() as sample, pdf.open() as output:
     assert counts["kaders"]==2
     assert len(list(mapped.annots()))==2
 print("PASS: apart artikelkader in de juiste regel blijft zichtbaar in productiecontrole")
+
+
+from mbs_untagged_dimensions import window_dimension_pair, window_mark_with_size
+
+with pdf.open() as sample:
+    page = sample.new_page(width=700,height=650)
+    k=.0567
+    width,height=2010,2483
+    x0,z0=120,220
+    x1,z1=x0+width*k,z0+height*k
+    chain_z,chain_x=400,380
+    page.draw_line((x0,chain_z),(x1,chain_z),width=.2)
+    page.draw_line((chain_x,z0),(chain_x,z1),width=.2)
+    for x in (x0,x1):
+        page.draw_line((x,chain_z-5),(x,chain_z+5),width=.2)
+    for z in (z0,z1):
+        page.draw_line((chain_x-5,z),(chain_x+5,z),width=.2)
+    hword=word((156,388,182,400),"2010")
+    top=word((382,z0-9,407,z0),"2858")
+    bottom=word((382,z1-9,407,z1),"375")
+    box=(x0,z0,x1,z1)
+    pair=window_dimension_pair(page,[hword,top,bottom],None,box,width,height)
+    assert pair and pair[1][3]=="ordinaten 2858 - 375 = 2483"
+    assert window_dimension_pair(page,[hword,top,bottom],None,box,width,2473) is None
+    other=word((414,z1-9,438,z1),"375")
+    assert window_dimension_pair(page,[hword,top,other],None,box,width,height) is None
+    ambiguous=word((382,z1-9,407,z1),"385")
+    assert window_dimension_pair(page,[hword,top,bottom,ambiguous],None,box,width,height) is None
+    mark=word((159,251,170,260),"U")
+    sizes=word((149,263,180,271),"690*1967")
+    specs=(("box",(690.,1967.)),)
+    parse=lambda text: specs if text=="690*1967" else ()
+    assert window_mark_with_size("U",specs,[mark,sizes],None,parse)==[mark["rect"]]
+    assert window_mark_with_size("U",specs,[mark,word((500,263,530,271),"690*1967")],None,parse)==[]
+print("PASS: gekoppelde contourmaten, ordinateverschil, afwijzing van nabije en conflicterende waarden")

@@ -60,6 +60,7 @@ def main():
     shutil.copy2(integration/'mbs_dimension_report.py',package/'mbs_dimension_report.py')
     shutil.copy2(integration/'mbs_position_checks.py',package/'mbs_position_checks.py')
     shutil.copy2(integration/'mbs_axis_evidence.py',package/'mbs_axis_evidence.py')
+    shutil.copy2(integration/'mbs_untagged_dimensions.py',package/'mbs_untagged_dimensions.py')
     spec=importlib.util.spec_from_file_location('dimension_report_ui',integration/'apply_dimension_report.py')
     report_ui=importlib.util.module_from_spec(spec);spec.loader.exec_module(report_ui);report_ui.apply(package)
     shutil.copy2(integration/'fast_import.py',package/'fast_import.py')
@@ -68,7 +69,7 @@ def main():
     shutil.copy2(integration/'ifc_reference.py',package/'mbs_ifc_reference.py')
     shutil.copy2(integration/'mbs_localchat_layout.py',package/'mbs_localchat_layout.py')
     registered=json.loads(manifest.read_text(encoding='utf-8'));
-    for name in ['mbs_document_markdown.py','legacy_doc_to_docx.ps1','mbs_position_checks.py','mbs_axis_evidence.py']:
+    for name in ['mbs_document_markdown.py','legacy_doc_to_docx.ps1','mbs_position_checks.py','mbs_axis_evidence.py','mbs_untagged_dimensions.py']:
         registered['sha256'][name]=hashlib.sha256((package/name).read_bytes()).hexdigest()
     for name in ['mbs_artikelcatalogus.py','mbs_catalogue_notation.py']:
         if (package/name).is_file():registered['sha256'][name]=hashlib.sha256((package/name).read_bytes()).hexdigest()
