@@ -1,3 +1,7 @@
+## 1.33.23 - Totale maatvoering en plaatsmaten
+
+- Controleer de buitenmaat van een herkenbare gesloten voorcontour op de aangegeven schaal. Controleer Gain en MV50 met eigen maatketens per fysieke as; parallelle en algemene maatketens geven geen definitieve vrijgave.
+
 ## 1.33.22
 
 - Productiecontrole neemt geverifieerde PDF-maatannotaties en bestaande bevindingen over maatverschillen, maatketens, maatrichtingen en wapening op. Een toegevoegde PDF-maat blijft een controlepunt.

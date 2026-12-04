@@ -17,6 +17,30 @@ def apply(root):
             raise ValueError(f"{path}: ontbrekend of dubbel aanknopingspunt voor productiecontrole")
         edits[path] = text.replace(old, new)
 
+    extra = root / "mbs_controles_extra.py"
+    if (extra.is_file() and (root / "mbs_position_checks.py").is_file()
+            and "from mbs_position_checks import dedicated_axes" not in extra.read_text(encoding="utf-8-sig")):
+        change(extra, '            r = dict(s["regel"])', """            from mbs_position_checks import dedicated_axes, position_family, POSITION_REVIEW
+            family = position_family(s["regel"]["omschrijving"])
+            if family and s.get("verdict") == "OK" and s["primaire_ketens"]:
+                labels = [fitz.Rect(rect) for rect in sorted(s["primaire_ketens"])]
+                axes = dedicated_axes(page, labels, woorden, maatketen_alle,
+                                      lambda chain: aanzicht_van(aanzichten, keten_rect(chain)), as_van)
+                if len(axes) < 2:
+                    goed = ", ".join(sorted(axes)) or "geen zekere as"
+                    note = (f"Plaatsmaat {family}: alleen {goed} is met een eigen maatketen bevestigd. "
+                            "Controleer de positie in de andere as bij het gemarkeerde artikel.")
+                    s["verdict"], s["note"], s["maat_onduidelijk"] = "CONTROLEREN", note, True
+                    bevindingen.append(Bevinding(POSITION_REVIEW, "CONTROLEREN", s["kort"],
+                                                 note, rect=labels[0], bron="A"))
+            r = dict(s["regel"])""")
+        change(extra, "    bevindingen += controle_gaine_lengte(page, woorden)",
+               """    from mbs_position_checks import total_reviews, TOTAL_REVIEW
+    for name, note, rect in total_reviews(page, woorden, vind_aanzichten(page)):
+        bevindingen.append(Bevinding(TOTAL_REVIEW, "CONTROLEREN", name, note, rect=rect, bron="A"))
+    bevindingen += controle_gaine_lengte(page, woorden)""")
+        compile(edits[extra], str(extra), "exec")
+
     checker = root / "mbs_pdf_checker_pdfcontrol.py"
     if checker.is_file() and "from mbs_dimension_report import pdf_measurements" not in checker.read_text(encoding="utf-8-sig"):
         change(checker, "    if vroege_bevindingen:\n", """    if extra is not None:

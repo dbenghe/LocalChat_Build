@@ -51,3 +51,8 @@ Bij een verschil tussen plotcode en gestempelde identiteit gaat de expliciete EL
 ### Praktijkmeldingen en toegevoegde PDF-maten
 
 Koppel een WhatsApp-foto aan het project, het merk, de revisie en het aanzicht in de server-PDF. Gebruik een groen fotokader alleen om het bedoelde gebied te vinden. Een echte PDF-meetannotatie heeft PDF-type Line, intentie LineDimension, meetmetadata Measure en een maattekst met eenheid. Markeer zo'n maat oranje als *Controleer in het tekenbestand*. Een gewone pijl of een getal in de oorspronkelijke tekening is geen meetannotatie. Een toegevoegde PDF-maat bewijst geen ontbrekende of goedgekeurde maat in de CAD-bron. Gebruik rood alleen wanneer een benodigde maat op de juiste, gecontroleerde revisie en gekoppelde aanzichten aantoonbaar ontbreekt. Valideer iedere nieuwe herkenningsregel op onafhankelijke tekeningen, met positieve en negatieve voorbeelden.
+
+
+### Buitenmaten en positie van Gain en MV50
+
+Controleer bij een gesloten hoofdcontour de volle maatlijn en het maatgetal samen. Een schaalschatting is een aanwijzing voor handcontrole. Voor Gain en MV50 zijn parallelle ketens of een algemene maatketen geen tweede positie-as. Een eigen maatketen uit een andere aanzicht- of asrichting kan wel bewijs leveren. Vergelijk praktijkmeldingen op project, merk, revisie en positie. Herhaalde bladen tellen als één praktijkgeval.
