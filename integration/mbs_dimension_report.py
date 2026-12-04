@@ -17,10 +17,30 @@ REVIEW = frozenset({
     "MAAT_NIET_TE_KOPPELEN", "PROFIEL_PLAATSMAAT_ONBEVESTIGD",
     "MAATVOERING_ONLEESBAAR", "SPARING_DIKTE_ONDUIDELIJK",
     "SPARING_3D_ONDUIDELIJK", "ARTIKEL_HERKEND_PLAATSMAAT_ONBEVESTIGD",
+    "BUIGMAAT_CONTROLEREN", "KOZIJNMAAT_VERSCHIL", "MAATKETEN_KOPPELING_CONTROLEREN",
+    "MAATRICHTING_ONDUIDELIJK", "WAPENINGSLENGTE_TE_KORT",
+    "MAAT_ALLEEN_PDF_ANNOTATIE",
 })
 SOURCE_STREAM = re.compile(rb"\s*q\s+/fzFrm0\s+Do\s+Q\s*")
 RED = (.80, .06, .12)
 AMBER = (.77, .39, .02)
+
+
+def pdf_measurements(page):
+    """Return original PDF measurement objects that warrant checking the CAD drawing."""
+    area = page.rect * page.derotation_matrix
+    for annot in page.annots() or ():
+        if annot.type[1] != "Line":
+            continue
+        document = page.parent
+        label = (annot.info.get("content") or "").strip()
+        if (document.xref_get_key(annot.xref, "IT") != ("name", "/LineDimension")
+                or document.xref_get_key(annot.xref, "Measure")[0] not in {"xref", "dict"}
+                or not re.fullmatch(r"[0-9][0-9.,\s]*\s*(?:mm|cm|m)", label, re.I)):
+            continue
+        rect = annot.rect
+        if not rect.is_empty and all(math.isfinite(value) for value in rect) and area.contains(rect):
+            yield label, (rect + (-3, -3, 3, 3)) & area
 
 
 def _records(drawing):

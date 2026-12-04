@@ -20,6 +20,22 @@ with tempfile.TemporaryDirectory() as work:
     original.insert_text((40, 100), "TEKENING")
     original.insert_text((630, 545), "TITELBLOK")
     original.insert_text((60, 545), "ARTIKELRENVOOI")
+    ordinary = original.add_line_annot((100, 160), (250, 160))
+    ordinary.set_info(content="450 mm")
+    ordinary.update()
+    assert not list(report.pdf_measurements(original))
+    source.xref_set_key(ordinary.xref, "IT", "/LineDimension")
+    assert not list(report.pdf_measurements(original))
+    source.xref_set_key(ordinary.xref, "Measure", "<< /Type /Measure >>")
+    assert [label for label, _ in report.pdf_measurements(original)] == ["450 mm"]
+    assert report._records(dict(bevindingen=[
+        finding("BUIGMAAT_CONTROLEREN", "CONTROLEREN", "W1", "Buigmaat"),
+        finding("MAAT_ALLEEN_PDF_ANNOTATIE", "CONTROLEREN", "450 mm", "Controleer"),
+        finding("SPARING_MAAT_OP_ZUSTERBLAD", "INFO", "S1", "Bevestigd"),
+    ])) == [
+        finding("BUIGMAAT_CONTROLEREN", "CONTROLEREN", "W1", "Buigmaat"),
+        finding("MAAT_ALLEEN_PDF_ANNOTATIE", "CONTROLEREN", "450 mm", "Controleer"),
+    ]
     absent = finding("MAAT_ONTBREEKT", "FOUT", "S1", "X-maat ontbreekt")
     review = finding("MAAT_NIET_TE_KOPPELEN", "CONTROLEREN", "S2", "Y-maat controleren")
     unplaced = finding("MAATVOERING_ONLEESBAAR", "CONTROLEREN", "S3", "Maat onleesbaar")

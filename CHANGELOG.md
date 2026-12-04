@@ -1,3 +1,7 @@
+## 1.33.22
+
+- Productiecontrole neemt geverifieerde PDF-maatannotaties en bestaande bevindingen over maatverschillen, maatketens, maatrichtingen en wapening op. Een toegevoegde PDF-maat blijft een controlepunt.
+
 ## 1.33.21 - Productiecontrolerapport
 
 Volledige bronbladen per project, met rode kaders voor ontbrekende maten en oranje kaders voor te controleren maatvoering. Zonder passende positie blijft de bevinding in het gewone rapport. PDFCONTROL opent het rapport via Resultaten & rapporten of rechtstreeks vanaf PDF_NOU. LocalChat gebruikt report_type=production bij een controle, workflow of nieuw rapport uit een bestaande controle.

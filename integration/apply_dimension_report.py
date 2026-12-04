@@ -7,8 +7,6 @@ def apply(root):
     web = root / "mbs_webapp.py"
     if not web.is_file():
         return
-    if 'soort == "productie_invoer"' in web.read_text(encoding="utf-8-sig"):
-        return
     edits = {}
 
     def change(path, old, new):
@@ -19,7 +17,28 @@ def apply(root):
             raise ValueError(f"{path}: ontbrekend of dubbel aanknopingspunt voor productiecontrole")
         edits[path] = text.replace(old, new)
 
-    web = root / "mbs_webapp.py"
+    checker = root / "mbs_pdf_checker_pdfcontrol.py"
+    if checker.is_file() and "from mbs_dimension_report import pdf_measurements" not in checker.read_text(encoding="utf-8-sig"):
+        change(checker, "    if vroege_bevindingen:\n", """    if extra is not None:
+        from mbs_dimension_report import pdf_measurements
+        try:
+            vroege_bevindingen.extend(
+                extra.Bevinding("MAAT_ALLEEN_PDF_ANNOTATIE", "CONTROLEREN", label,
+                                "Controleer of deze toegevoegde PDF-maat ook in het tekenbestand staat.",
+                                rect, "pdf-maatannotatie")
+                for label, rect in pdf_measurements(page)
+            )
+        except (RuntimeError, ValueError) as fout:
+            stil.meld("PDF-maatannotaties lezen", fout)
+
+    if vroege_bevindingen:
+""")
+        compile(edits[checker], str(checker), "exec")
+    if 'soort == "productie_invoer"' in web.read_text(encoding="utf-8-sig"):
+        for path, text in edits.items():
+            path.write_bytes(text.encode("utf-8"))
+        return
+
     change(web, "def start_rapport():", '''def start_rapport(soort="algemeen"):''')
     change(web, "            info = mbs_rapport.genereer(voortgang=voortgang)", '''            if soort == "algemeen":
                 info = mbs_rapport.genereer(voortgang=voortgang)
