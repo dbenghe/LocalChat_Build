@@ -1,3 +1,7 @@
+## 1.33.26 - Onbenoemde maatketens bij sparingen
+
+- Koppel bij ronde sparingen elke positie aan een eigen symbool en aan de doorlopende loodrechte maatketen. Controleer bij rechthoekige randsparingen ook de maattekst die over de maatstrepen staat tegen de contour, schaal en aansluitende maatketen. Controleer bij kopsleuven de aansluitingen van beide zijketens en vergelijk iedere getelde sleuf met het renvooi. Behoud bevindingen als die koppeling niet bewezen is.
+
 ## 1.33.25 - Maatketens zonder positienummer
 
 - Controleer bij kozijnen de contour tegen maatstrepen en verschillen tussen ordinaten in beide richtingen. Behoud twijfel bij een niet-bevestigde herhaling of tweede as; herken ook een eigen ordinaatketen van de elektrakegel.

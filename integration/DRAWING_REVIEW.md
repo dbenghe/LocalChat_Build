@@ -66,3 +66,9 @@ Een afzonderlijke ronde sparing kan met twee haakse maatketens worden bevestigd 
 ### Maatgetallen zonder positienummer
 
 Gebruik een unieke benoemde kozijncontour, twee echte maatstrepen per as en overeenstemmende schaal. Lees de segmentmaat of bereken het verschil tussen twee ordinaten op dezelfde keten. Gebruik geen maat van een naburig artikel. Controleer bij meer exemplaren dan bewezen contouren de overige exemplaren. Een bevestigde eigen X-maat bij een elektrakegel zegt niets over de koppeling van de tweede as.
+
+### Onbenoemde positie-as bij sparingen
+
+Volg maatstrepen in beide richtingen, ook als maar een keten het positienummer heeft. Controleer per exemplaar of de maatstrepen naar hetzelfde symbool of dezelfde contour verwijzen en of de maatketens aantoonbaar aansluiten. Gebruik een getal bij een korte maat alleen als het midden van de tekst op het gemeten segment ligt en de afdrukmaat overeenkomt met de schaal. Bij een onderbroken, concurrerende of onvolledige koppeling blijft de bevinding staan.
+
+Bij kopsleuven aan twee zijden moeten de bovenste en onderste X-ketens overeenkomen. Volg vanaf de bovenste keten de afzonderlijke zijketens, controleer beide uiteinden van ieder sleufsymbool en vergelijk het aantal bewezen exemplaren met het renvooi.

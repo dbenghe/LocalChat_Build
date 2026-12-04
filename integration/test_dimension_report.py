@@ -245,3 +245,17 @@ with pdf.open() as sample:
     assert window_mark_with_size("U",specs,[mark,sizes],None,parse)==[mark["rect"]]
     assert window_mark_with_size("U",specs,[mark,word((500,263,530,271),"690*1967")],None,parse)==[]
 print("PASS: gekoppelde contourmaten, ordinateverschil, afwijzing van nabije en conflicterende waarden")
+
+
+from mbs_repeated_openings import _connected_paths, _short_segment_value
+
+# A centred value may straddle both ticks on a genuinely short dimension.
+width = 125 * 72 / (30 * 25.4)
+short = word((98, 91, 102 + width, 100), "125")
+assert _short_segment_value([short], True, 100, 100, 100 + width, 30) == 125
+assert _short_segment_value([short], True, 105, 100, 100 + width, 30) is None
+wrong = word((98, 91, 102 + width, 100), "140")
+assert _short_segment_value([wrong], True, 100, 100, 100 + width, 30) is None
+assert _connected_paths([(20, 40), (40.2, 60)], 20, 60)
+assert not _connected_paths([(20, 40), (44, 60)], 20, 60)
+print("PASS: korte maattekst, schaal en fysieke aansluiting van maatketens")

@@ -184,6 +184,51 @@ def apply(root):
         # KERNCONTROLE: het artikel moet in TWEE richtingen vastliggen.""")
         compile(edits[extra], str(extra), "exec")
 
+    if (extra.is_file() and (root / "mbs_repeated_openings.py").is_file()
+            and "mirrored_slot_positions(page, regel, primaire_labels"
+            not in edits.get(extra, extra.read_text(encoding="utf-8-sig"))):
+        change(extra, '        status.append({',
+               """        if directe is None and h_ketens and aantal_richtingen(assen) < 2:
+            from mbs_repeated_openings import (mirrored_slot_positions, rectangular_edge_opening,
+                                               repeated_round_positions)
+            posities = repeated_round_positions(page, regel, primaire_labels, woorden, aanzichten,
+                                                 _artikel_maten(regel["omschrijving"]))
+            if posities is not None:
+                assen = {}
+                for richting, asnaam, index in (("H", "X", 0), ("V", "Y", 1)):
+                    waarden = ", ".join(str(item[index]) for item in posities)
+                    assen[f"Bovenaanzicht|{richting}"] = (
+                        f"{asnaam} in Bovenaanzicht ({waarden} mm; maatstrepen op dezelfde ronde symbolen)")
+                if len(posities) == 1:
+                    x, y, symbool = posities[0]
+                    regel["positie_symbool_rect"] = list(symbool)
+                    regel["positie_contour_bewijs"] = {"X": x, "Y": y}
+            else:
+                rechthoek = rectangular_edge_opening(page, regel, primaire_labels, woorden, aanzichten,
+                                                     _artikel_maten(regel["omschrijving"]))
+                if rechthoek is not None:
+                    positie, breedte, hoogte, symbool = rechthoek
+                    assen = {
+                        "Bovenaanzicht|H": f"X in Bovenaanzicht ({positie} mm vanaf de rand; breedte {breedte} mm)",
+                        "Bovenaanzicht|V": f"Y in Bovenaanzicht ({hoogte} mm vanaf de rand; maatstrepen op dezelfde contour)",
+                    }
+                    regel["positie_symbool_rect"] = list(symbool)
+                    regel["positie_contour_bewijs"] = {"X": positie, "Y": hoogte}
+        if directe is None and h_ketens and aantal_richtingen(assen) < 2:
+            sleuven = mirrored_slot_positions(page, regel, primaire_labels, woorden, aanzichten)
+            if sleuven is not None:
+                breedten, links, rechts = sleuven
+                keten = " + ".join(str(item) for item in breedten)
+                lpos = ", ".join(str(item) for item in links)
+                rpos = ", ".join(str(item) for item in rechts)
+                assen = {
+                    "Bovenaanzicht|H": f"X in Bovenaanzicht ({keten} mm; maatstrepen op beide sleufgroepen)",
+                    "Bovenaanzicht|V": (f"Y in Bovenaanzicht (links {lpos} mm; rechts {rpos} mm "
+                                         "vanaf de bovenrand; beide zijketens sluiten aan)"),
+                }
+        status.append({""")
+        compile(edits[extra], str(extra), "exec")
+
     checker = root / "mbs_pdf_checker_pdfcontrol.py"
     if checker.is_file() and "from mbs_dimension_report import pdf_measurements" not in checker.read_text(encoding="utf-8-sig"):
         change(checker, "    if vroege_bevindingen:\n", """    if extra is not None:
