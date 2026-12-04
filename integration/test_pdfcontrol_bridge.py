@@ -487,6 +487,22 @@ class Workflows(unittest.TestCase):
         self.assertEqual(digest(original),before)
         self.client.call('pdfcontrol_project_files',{'project':'123456','include_generated':'false'},error=True)
 
+    def test_29_partial_production_report_keeps_only_drawing_pages(self):
+        source = PROJECT / 'production-report.pdf'
+        pdf(source, ['Projectnummer: 123456\nVormtekening\nWA210_V\nDefinitief',
+                     'Projectnummer: 234567\nVormtekening\nWA211_V\nDefinitief'])
+        before = digest(source)
+        record = self.client.wait(self.client.start('pdfcontrol_start_check',
+            files=[source.name], report_type='production'))
+        self.assertEqual(record['status'], 'partial')
+        self.assertTrue(record['delivery_verified'])
+        with pymupdf.open(record['report']) as report:
+            self.assertEqual(len(report), 2)
+            self.assertIn('Project 123456', report[0].get_text())
+            self.assertIn('Project 234567', report[1].get_text())
+            self.assertTrue(all('Uitvoering gedeeltelijk' in page.get_text() for page in report))
+        self.assertEqual(digest(source), before)
+
 if __name__=='__main__':
     result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Workflows))
     raise SystemExit(0 if result.wasSuccessful() else 1)

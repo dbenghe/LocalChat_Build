@@ -1,3 +1,7 @@
+## 1.33.21 — Productiecontrolerapport en motorintegriteit
+
+De installatie bevat de bestaande OCR-correcties voor genummerde renvooiregels en de herkenning van de Allplan-statuscel. De gecontroleerde enginebestanden zijn per SHA-256 vastgelegd. De MCP-schema's voor het productierapport blijven binnen de bestaande limiet. De generator van de PDFCONTROL-interface controleert de Python-syntaxis voordat hij de gewijzigde bestanden opslaat.
+
 ## 1.33.16 — Actuele Codex-app gebruiken
 
 LocalChat zoekt eerst het officiële, bij Windows geregistreerde Codex-pakket. De pakketlocatie volgt Store-updates en is ook beschikbaar als het desktopvenster gesloten is. Als het pakket ontbreekt of niet leesbaar is, blijft de bestaande zoekvolgorde in LocalAppData en PATH beschikbaar. De modelkiezer gebruikt de actuele lijst van het aangemelde Codex App Server-account.

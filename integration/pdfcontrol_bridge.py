@@ -215,7 +215,7 @@ def run_tool(name,args):
     raise ValueError('Unealta de citire necunoscuta.')
 
 
-FILES_SCHEMA={'type':'array','description':'Cai relative exact ca in pdfcontrol_project_files (pdf_source=true). Nu rapoarte sau rezultate anterioare.','items':{'type':'string'},'minItems':1,'maxItems':500}
+FILES_SCHEMA={'type':'array','description':'Cai relative din inventar (pdf_source=true).','items':{'type':'string'},'minItems':1,'maxItems':500}
 for definition in TOOLS:
     if definition['name']=='pdfcontrol_start_check':
         definition['inputSchema']['properties']['files']=FILES_SCHEMA
@@ -240,7 +240,7 @@ for definition in TOOLS:
     if definition['name'] in {'pdfcontrol_start_check','pdfcontrol_start_workflow','pdfcontrol_regenerate_report'}:
         definition['inputSchema']['properties']['report_type']={
             'type':'string','enum':['general','production'],'default':'general',
-            'description':'production: Productiecontrolerapport, planse grupate pe proiect, doar chenare de cote, în olandeză. Pentru tot proiectul selecteaza PDF-urile sursa din inventar.'}
+            'description':'production: raport de cote în olandeză.'}
     if definition['name'] in {'pdfcontrol_start_check','pdfcontrol_start_workflow'}:
         definition['inputSchema']['properties']['factory']={'type':'string','enum':['soest','alphen','veenoord','lelystad'],
             'description':'Fabrica confirmata a lotului; nu o deduce din litera discului. Optional.'}
@@ -284,6 +284,23 @@ def selected_sources(project,names):
 def partial_report_notice(target,record):
     """The delivered PDF itself states the limits; the untouched engine PDF remains in the job."""
     import pymupdf
+    if record.get('report_type') == 'production':
+        from mbs_report_layout import _line
+
+        # Keep the existing drawing-only pages. Their second header line is free.
+        temporary = target.with_name(target.name + '.notice.tmp')
+        try:
+            with pymupdf.open(target) as sheets:
+                for page in sheets:
+                    box = pymupdf.Rect(9, 16, page.rect.width - 9, 29)
+                    _line(page, box,
+                          'Uitvoering gedeeltelijk | Geen productie- of importvrijgave | Zie controlemanifest.',
+                          7.5, (.65, .34, 0))
+                sheets.save(temporary, garbage=4, deflate=True)
+            replace_retry(temporary, target)
+        finally:
+            temporary.unlink(missing_ok=True)
+        return
     import mbs_rapport
     notice=pymupdf.open();layout=mbs_rapport.Blad(notice,'PDFCONTROL - Uitvoeringsgrenzen')
     layout.titel('Uitvoering gedeeltelijk')
