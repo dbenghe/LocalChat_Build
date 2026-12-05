@@ -259,3 +259,22 @@ assert _short_segment_value([wrong], True, 100, 100, 100 + width, 30) is None
 assert _connected_paths([(20, 40), (40.2, 60)], 20, 60)
 assert not _connected_paths([(20, 40), (44, 60)], 20, 60)
 print("PASS: korte maattekst, schaal en fysieke aansluiting van maatketens")
+
+from mbs_untagged_dimensions import shared_window_chain
+
+with pdf.open() as sample:
+    page = sample.new_page(width=700,height=650)
+    page.draw_line((60,300),(300,300),width=.2)
+    group_label = word((304,289,349,299),"Rsp + U")
+    labels = [word((127,139,145,151),"Rsp"), word((112,154,160,163),"690*1967"),
+              word((256,139,266,151),"U"), word((237,154,285,163),"690*1967")]
+    dimensions = (("box",(690.,1967.)),)
+    parse = lambda value: dimensions if value=="690*1967" else ()
+    group = shared_window_chain(page,"Rsp",2,dimensions,[group_label,*labels],None,parse,set())
+    assert group and group[2]==["rsp","u"] and group[1]=={True:{300}}
+    assert not shared_window_chain(page,"Rsp",3,dimensions,[group_label,*labels],None,parse,set())
+    assert not shared_window_chain(page,"Rsp",2,dimensions,[group_label,*labels],None,parse,{"u"})
+    assert not shared_window_chain(page,"Rsp",2,dimensions,[group_label,*labels[:-2]],None,parse,set())
+    detached = word((370,289,415,299),"Rsp + U")
+    assert not shared_window_chain(page,"Rsp",2,dimensions,[detached,*labels],None,parse,set())
+print("PASS: gedeelde kozijnketen met afzonderlijke merken; aantal, eigendom en aansluiting gecontroleerd")

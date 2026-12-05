@@ -1,3 +1,7 @@
+## 1.33.27 - Gedeelde kozijnmaatketens
+
+- Koppel afzonderlijk benoemde kozijnen aan dezelfde renvooiregel als een gezamenlijke maatketen ze expliciet groepeert. Bevestig per exemplaar het eigen contour en beide maatassen; controleer het aantal en voorkom dubbele toewijzing.
+
 ## 1.33.26 - Onbenoemde maatketens bij sparingen
 
 - Koppel bij ronde sparingen elke positie aan een eigen symbool en aan de doorlopende loodrechte maatketen. Controleer bij rechthoekige randsparingen ook de maattekst die over de maatstrepen staat tegen de contour, schaal en aansluitende maatketen. Controleer bij kopsleuven de aansluitingen van beide zijketens en vergelijk iedere getelde sleuf met het renvooi. Behoud bevindingen als die koppeling niet bewezen is.

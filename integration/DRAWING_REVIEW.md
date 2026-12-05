@@ -72,3 +72,7 @@ Gebruik een unieke benoemde kozijncontour, twee echte maatstrepen per as en over
 Volg maatstrepen in beide richtingen, ook als maar een keten het positienummer heeft. Controleer per exemplaar of de maatstrepen naar hetzelfde symbool of dezelfde contour verwijzen en of de maatketens aantoonbaar aansluiten. Gebruik een getal bij een korte maat alleen als het midden van de tekst op het gemeten segment ligt en de afdrukmaat overeenkomt met de schaal. Bij een onderbroken, concurrerende of onvolledige koppeling blijft de bevinding staan.
 
 Bij kopsleuven aan twee zijden moeten de bovenste en onderste X-ketens overeenkomen. Volg vanaf de bovenste keten de afzonderlijke zijketens, controleer beide uiteinden van ieder sleufsymbool en vergelijk het aantal bewezen exemplaren met het renvooi.
+
+### Gedeelde maatketen bij verschillende kozijnmerken
+
+Wanneer één renvooiregel meerdere gelijke kozijnen opgeeft en de tekening verschillende merken op een expliciet gezamenlijke maatketen zet, koppel de benoemde kozijnen aan die renvooiregel. Bevestig bij ieder exemplaar de eigen contour en de maatstrepen op beide fysieke assen. Een maatketen mag een hoogte voor meerdere kozijnen delen; afzonderlijke breedtes en positie moeten bij de juiste contour passen. Controleer het aantal en voorkom dubbele toewijzing aan een andere renvooiregel. Onbevestigde exemplaren blijven open.

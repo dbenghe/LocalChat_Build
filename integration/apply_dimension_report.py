@@ -229,6 +229,59 @@ def apply(root):
         status.append({""")
         compile(edits[extra], str(extra), "exec")
 
+    if (extra.is_file() and (root / "mbs_untagged_dimensions.py").is_file()
+            and "from mbs_untagged_dimensions import shared_window_chain"
+            not in edits.get(extra, extra.read_text(encoding="utf-8-sig"))):
+        change(extra, "def _directe_sparingmaten(page, regel, labels, woorden, tabelgebied):",
+                     "def _directe_sparingmaten(page, regel, labels, woorden, tabelgebied, group_axes=None):")
+        change(extra, "(x0,y0,x1,y1), width,height)",
+                     "(x0,y0,x1,y1), width,height, group_axes)")
+        change(extra, "        for horizontal, value, start, end, low, high in",
+                     "        if group_axes is not None:\n            continue\n"
+                     "        for horizontal, value, start, end, low, high in")
+        change(extra, '        regel["kozijn_maatcontouren"] = len(unlabelled)',
+                      '        regel["kozijn_maatcontouren"] = len(unlabelled)\n'
+                      '        if group_axes is not None:\n'
+                      '            regel["kozijn_groepscontour"] = fitz.Rect(next(iter(unlabelled)))')
+        change(extra, '        directe = _directe_sparingmaten(page, regel, labels, woorden, tabelgebied)',
+               """        directe = None
+        if (regel.get("aantal_n") or 0) > 1 and (merk := _kozijnmerk(regel["omschrijving"])):
+            from mbs_untagged_dimensions import shared_window_chain
+            andere_merken = {naam.casefold() for item in regels if item is not regel
+                             if (naam := _kozijnmerk(item["omschrijving"]))}
+            groep = shared_window_chain(page, merk, regel.get("aantal_n"),
+                                        _artikel_maten(regel["omschrijving"]), tekstregels(page),
+                                        tabelgebied, _artikel_maten, andere_merken)
+            if groep is not None:
+                groepslabels, groepsassen, namen = groep
+                contouren, maten, groepen = [], [], []
+                for naam, label in zip(namen, groepslabels):
+                    proef = dict(regel)
+                    kandidaat = _directe_sparingmaten(page, proef, [label], woorden, tabelgebied, groepsassen)
+                    contour = proef.get("kozijn_groepscontour")
+                    if not kandidaat or contour is None or any(contour.intersects(vak) for vak in contouren):
+                        break
+                    contouren.append(contour)
+                    maten.extend(kandidaat)
+                    bronnen = page._mbs_directe_maat_bronnen
+                    richtingen = "; ".join(
+                        f"{'X' if horizontaal else 'Z'} {bronnen[(horizontaal, waarde, tuple(vak))]}"
+                        for horizontaal, waarde, vak in kandidaat)
+                    groepen.append(f"{naam.upper()} ({richtingen})")
+                if len(contouren) == len(namen):
+                    regel["kozijn_maatcontouren"] = len(contouren)
+                    regel["kozijn_groepsmerken"] = groepen
+                    page._mbs_sparing_3d_view[id(regel)] = {"soort":"voor","naam":"gevelcontour"}
+                    directe = maten
+        if directe is None:
+            directe = _directe_sparingmaten(page, regel, labels, woorden, tabelgebied)""")
+        change(extra, '            aantal = s["regel"].get("aantal_n") or 0',
+               """            if merken := s["regel"].get("kozijn_groepsmerken"):
+                s["note"] += (". Gedeelde maatketen: " + " + ".join(merken)
+                              + f"; {len(merken)} afzonderlijke contouren in beide richtingen bevestigd.")
+            aantal = s["regel"].get("aantal_n") or 0""")
+        compile(edits[extra], str(extra), "exec")
+
     checker = root / "mbs_pdf_checker_pdfcontrol.py"
     if checker.is_file() and "from mbs_dimension_report import pdf_measurements" not in checker.read_text(encoding="utf-8-sig"):
         change(checker, "    if vroege_bevindingen:\n", """    if extra is not None:

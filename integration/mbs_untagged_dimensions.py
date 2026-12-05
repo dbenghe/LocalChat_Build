@@ -40,13 +40,14 @@ def _ordinates(words, horizontal, coordinate, edge, table):
     return {side:items[0] for side,items in groups.items() if len({value for value,_ in items})==1}
 
 
-def _axis_evidence(lines, words, table, box, horizontal, required):
+def _axis_evidence(lines, words, table, box, horizontal, required, coordinates):
     lo, hi = (box.x0, box.x1) if horizontal else (box.y0, box.y1)
     near, far = (box.y0, box.y1) if horizontal else (box.x0, box.x1)
     tolerance = min(3.6,max(1.0,(hi-lo)*.035))
     found = []
     for direction,coord,start,end in lines:
-        if (direction != horizontal or near-2 <= coord <= far+2
+        if (direction != horizontal or coordinates is not None and coord not in coordinates
+                or near-2 <= coord <= far+2
                 or abs(start-lo)>tolerance or abs(end-hi)>tolerance
                 or not _has_tick(lines,horizontal,coord,start)
                 or not _has_tick(lines,horizontal,coord,end)):
@@ -69,7 +70,7 @@ def _axis_evidence(lines, words, table, box, horizontal, required):
     return sorted(found,key=lambda candidate: candidate[0])
 
 
-def window_dimension_pair(page, words, table, contour, width, height):
+def window_dimension_pair(page, words, table, contour, width, height, group_axes=None):
     """Both dimensions must span the same confirmed window contour at one scale."""
     cache=getattr(page,"_mbs_xy_position_vectors",None)
     lines = cache[1] if cache is not None else getattr(page,"_mbs_window_native_lines",None)
@@ -77,8 +78,8 @@ def window_dimension_pair(page, words, table, contour, width, height):
         lines,_=_solid_axes(page.get_drawings())
         page._mbs_window_native_lines=lines
     box=pdf.Rect(contour)
-    h=_axis_evidence(lines,words,table,box,True,width)
-    v=_axis_evidence(lines,words,table,box,False,height)
+    h=_axis_evidence(lines,words,table,box,True,width,(group_axes or {}).get(True))
+    v=_axis_evidence(lines,words,table,box,False,height,(group_axes or {}).get(False))
     matches=[(a,b) for a in h for b in v if math.isclose(a[1],b[1],rel_tol=.013)]
     if not matches:
         return None
@@ -118,7 +119,7 @@ def electrical_ordinate(page, words, labels, table):
                     readings.add((pos,total,round(origin,1),round(tick,1),round(end,1)))
     return next(iter(readings)) if len(readings)==1 else None
 
-def window_mark_with_size(mark, dimensions, lines, table, article_sizes):
+def window_mark_with_size(mark, dimensions, lines, table, article_sizes, allow_unstacked=False):
     """Short IDs are accepted only in a stacked, dimensioned window caption."""
     if not mark or not dimensions:
         return []
@@ -130,11 +131,60 @@ def window_mark_with_size(mark, dimensions, lines, table, article_sizes):
             continue
         length=r.height
         center=(r.x0+r.x1)/2
+        sizes = set()
         for other in lines:
             o=other["rect"]
             if (other["horiz"] and -1<=o.y0-r.y1<=max(6,length)
-                    and abs((o.x0+o.x1)/2-center)<=max(4,length*.6)
-                    and article_sizes(other["tekst"])==dimensions):
-                matches.append(r)
-                break
+                    and abs((o.x0+o.x1)/2-center)<=max(4,length*.6)):
+                if size := article_sizes(other["tekst"]):
+                    sizes.add(size)
+        if (sizes <= {dimensions} if allow_unstacked else dimensions in sizes):
+            matches.append(r)
     return matches
+
+
+
+def shared_window_chain(page, mark, quantity, dimensions, text_lines, table, article_sizes, other_marks):
+    """Resolve a compound caption only when every named opening has its own mark."""
+    if not isinstance(quantity, int) or quantity < 2:
+        return None
+    mark = mark.casefold()
+    layouts = defaultdict(list)
+    for line in text_lines:
+        text = line["tekst"].strip()
+        if not re.fullmatch(r"[a-z0-9][a-z0-9/_-]*(?:\s*\+\s*[a-z0-9][a-z0-9/_-]*)+", text, re.I):
+            continue
+        if table is not None and table.intersects(line["rect"]):
+            continue
+        members = frozenset(part.strip().casefold() for part in text.split("+"))
+        if mark in members:
+            layouts[members].append(line)
+    if len(layouts) != 1:
+        return None
+    members, captions = next(iter(layouts.items()))
+    if len(members) != quantity or members.intersection(other_marks):
+        return None
+    labels = [window_mark_with_size(name, dimensions, text_lines, table, article_sizes, allow_unstacked=True)
+              for name in sorted(members)]
+    if not all(len(matches) == 1 for matches in labels):
+        return None
+
+    cache = getattr(page, "_mbs_window_native_lines", None)
+    if cache is None:
+        cache,_ = _solid_axes(page.get_drawings())
+        page._mbs_window_native_lines = cache
+    axes = defaultdict(set)
+    for caption in captions:
+        rect = caption["rect"]
+        horizontal = caption["horiz"]
+        low, high, near, far = ((rect.x0, rect.x1, rect.y0, rect.y1) if horizontal
+                                 else (rect.y0, rect.y1, rect.x0, rect.x1))
+        coordinates = {coord for h,coord,a,b in cache if h == horizontal
+                       and near-4 <= coord <= far+5
+                       and (abs(b-low)<=20 or abs(a-high)<=20)}
+        if len(coordinates) != 1:
+            return None
+        axes[horizontal].update(coordinates)
+    if any(len(coordinates) != 1 for coordinates in axes.values()):
+        return None
+    return [matches[0] for matches in labels], dict(axes), sorted(members)
