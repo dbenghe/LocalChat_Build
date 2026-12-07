@@ -282,6 +282,104 @@ def apply(root):
             aantal = s["regel"].get("aantal_n") or 0""")
         compile(edits[extra], str(extra), "exec")
 
+    if (extra.is_file() and (root / "mbs_untagged_dimensions.py").is_file()
+            and "from mbs_untagged_dimensions import shared_axis_openings"
+            not in edits.get(extra, extra.read_text(encoding="utf-8-sig"))):
+        change(extra, '        if re.search(r"kozijnsparing|kozijnmerk", regel["omschrijving"], re.I):',
+                     '        if group_axes is not None or re.search(r"kozijnsparing|kozijnmerk", regel["omschrijving"], re.I):')
+        change(extra, "    toewijzing = _caption_varianten(page, tabelgebied, regels)",
+               """    from mbs_untagged_dimensions import shared_axis_openings
+
+    def gedeeld_contour(regel, label, assen):
+        proef = dict(regel)
+        maten = _directe_sparingmaten(page, proef, [label], woorden, tabelgebied, assen)
+        contour = proef.get("kozijn_groepscontour")
+        return (contour, maten) if contour is not None and maten else None
+
+    gegroepeerde_regels = defaultdict(list)
+    for rij in regels:
+        merk = (_kozijnmerk(rij["omschrijving"]) or rij["pos"]).casefold()
+        specificatie = _artikel_maten(rij["omschrijving"])
+        aantal = rij.get("aantal_n")
+        rechthoek = (len(specificatie) == 1 and specificatie[0][0] == "box"
+                     and len(specificatie[0][1]) == 2)
+        if rechthoek and isinstance(aantal, int) and aantal > 0:
+            gegroepeerde_regels[merk].append((rij, aantal, specificatie))
+        else:
+            gegroepeerde_regels[merk].append((rij, 0, ()))
+    gedeeld = shared_axis_openings(page, gegroepeerde_regels, tekstregels(page), tabelgebied,
+                                    _artikel_maten, gedeeld_contour)
+    toewijzing = _caption_varianten(page, tabelgebied, regels)""")
+        change(extra, '        if directe is None:\n            directe = _directe_sparingmaten(page, regel, labels, woorden, tabelgebied)',
+               """        if direct_groep := gedeeld.get(id(regel)):
+            referentie, leden = direct_groep
+            directe = [maat for _, maten in leden for maat in maten]
+            regel["kozijn_maatcontouren"] = len(leden)
+            bronnen = page._mbs_directe_maat_bronnen
+            regel["kozijn_groepsmerken"] = [
+                f"{naam.upper()} (" + ", ".join(
+                    f"{'X' if horizontaal else 'Z'} {bronnen[(horizontaal, waarde, tuple(vak))]}"
+                    for horizontaal, waarde, vak in maten) + ")"
+                for naam, maten in leden
+            ]
+            regel["kozijn_groepsreferentie"] = referentie.upper()
+            page._mbs_sparing_3d_view[id(regel)] = {"soort":"voor","naam":"gevelcontour"}
+        if directe is None:
+            directe = _directe_sparingmaten(page, regel, labels, woorden, tabelgebied)""")
+        change(extra, '            aantal = s["regel"].get("aantal_n") or 0',
+               """            if referentie := s["regel"].get("kozijn_groepsreferentie"):
+                s["note"] += f" De gedeelde dwarsmaat staat bij {referentie}."
+            aantal = s["regel"].get("aantal_n") or 0""")
+        compile(edits[extra], str(extra), "exec")
+
+    if (extra.is_file() and (root / "mbs_untagged_dimensions.py").is_file()
+            and "from mbs_untagged_dimensions import dimensioned_window_contour"
+            not in edits.get(extra, extra.read_text(encoding="utf-8-sig"))):
+        change(extra, "        if not boxes or (len(boxes)>1",
+               """        if len(boxes)>1 and (group_axes is not None or
+                re.search(r"kozijnsparing|kozijnmerk", regel["omschrijving"], re.I)):
+            from mbs_untagged_dimensions import dimensioned_window_contour
+            bewezen = dimensioned_window_contour(page, woorden, tabelgebied, boxes, group_axes)
+            if bewezen is not None:
+                contour, pair = bewezen
+                contour_found = True
+                unlabelled.add(contour[:4])
+                bronnen = getattr(page, "_mbs_directe_maat_bronnen", {})
+                for direction,value,bbox,caption in pair:
+                    bronnen[(direction,value,tuple(bbox))] = caption
+                    found.append((direction,value,bbox))
+                page._mbs_directe_maat_bronnen = bronnen
+                page._mbs_sparing_3d_view = getattr(page, "_mbs_sparing_3d_view", {})
+                page._mbs_sparing_3d_view[id(regel)] = {"soort":"voor","naam":"gevelcontour"}
+                continue
+        if not boxes or (len(boxes)>1""")
+        change(extra, '        for lb in ([] if directe is not None else labels):',
+               """        kegel = bool(re.search(r"\\belektrakegel\\b", regel["omschrijving"], re.I))
+        kegel_tekst = tekstregels(page) if kegel else ()
+        for lb in ([] if directe is not None else labels):""")
+        change(extra, '            for horizontaal, bak in ((True, h_ketens), (False, v_ketens)):',
+               """            for horizontaal, bak in ((True, h_ketens), (False, v_ketens)):
+                if kegel and not horizontaal and not any(
+                        not lijn["horiz"] and lijn["rect"].intersects(lb)
+                        and (re.search(r"\\belektrakegel\\b", lijn["tekst"], re.I)
+                             or lijn["tekst"].strip().casefold() == regel["pos"].casefold())
+                        for lijn in kegel_tekst):
+                    continue""")
+        change(extra, '            from mbs_untagged_dimensions import electrical_ordinate',
+               """            from mbs_untagged_dimensions import electrical_ordinate, electrical_positions
+            keten = electrical_positions(page, woorden, s["labels"], tabelgebied, s["regel"].get("aantal_n"))
+            if keten is not None:
+                plaatsen, eind = keten
+                waarden = ", ".join(str(maat) for maat in plaatsen)
+                s["assen"] = {"keten|H": f"X in eigen maatketen ({waarden} mm vanaf 0, eindordinaat {eind} mm)"}
+                s["verdict"], s["tweede_onduidelijk"] = "CONTROLEREN", True
+                s["note"] = (f"X = {waarden} mm op de eigen maatketen. "
+                             "Controleer de eigen dwarspositie van dezelfde symbolen.")
+                bevindingen.append(Bevinding("MAAT_NIET_TE_KOPPELEN", "CONTROLEREN",
+                                             s["kort"], s["note"], rect=s["labels"][0], bron="A"))
+                continue""")
+        compile(edits[extra], str(extra), "exec")
+
     checker = root / "mbs_pdf_checker_pdfcontrol.py"
     if checker.is_file() and "from mbs_dimension_report import pdf_measurements" not in checker.read_text(encoding="utf-8-sig"):
         change(checker, "    if vroege_bevindingen:\n", """    if extra is not None:

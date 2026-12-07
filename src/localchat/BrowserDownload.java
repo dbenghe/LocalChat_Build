@@ -94,7 +94,8 @@ final class BrowserDownload {
             long startup=System.nanoTime()+TimeUnit.SECONDS.toNanos(25);
             Path portFile=profile.resolve("DevToolsActivePort");
             Process launched=process;
-            List<String> port=endpoint(portFile,launched::isAlive,stop,startup);
+            // Edge may hand the isolated profile to a browser subprocess and exit successfully.
+            List<String> port=endpoint(portFile,()->launched.isAlive() || launched.exitValue()==0,stop,startup);
             try(Cdp cdp=new Cdp(Integer.parseInt(port.get(0)),port.get(1))) {
                 cdp.call("Browser.setDownloadBehavior",Json.obj("behavior","allowAndName","downloadPath",incoming.toString(),"eventsEnabled",true),null);
                 String target=Json.str(cdp.call("Target.createTarget",Json.obj("url","about:blank"),null),"targetId");
@@ -107,7 +108,7 @@ final class BrowserDownload {
                 long bytes=0, total=0, deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(timeout(180)), nextAction=0;
                 boolean complete=false, trustedPage=false, termsApproved=false;
                 while(!complete) {
-                    active(stop); if(!process.isAlive())throw new IOException("Browser closed before a verified download completed");
+                    active(stop); if(cdp.closed)throw new IOException("Browser closed before a verified download completed");
                     if(System.nanoTime()>deadline)throw new IOException("Browser download timed out ("+state+"); no verified file was saved. Retry only after checking the transfer page.");
                     Map<?,?> event=cdp.events.poll();
                     if(event!=null){
@@ -242,6 +243,15 @@ final class BrowserDownload {
             try{ByteArrayOutputStream message=new ByteArrayOutputStream();while(!closed){int a=in.read(),b=in.read();if(a<0||b<0)break;int op=a&15;long n=b&127;if(n==126)n=((long)in.read()<<8)|in.read();else if(n==127){n=0;for(int i=0;i<8;i++)n=(n<<8)|in.read();}if(n<0||n>8*1024*1024)throw new IOException("Browser frame limit");byte[] mask=(b&128)!=0?in.readNBytes(4):null;byte[] payload=in.readNBytes((int)n);if(payload.length!=n)throw new EOFException();if(mask!=null)for(int i=0;i<payload.length;i++)payload[i]^=mask[i%4];if(op==8)break;if(op==9){frame(10,payload);continue;}if(op!=0&&op!=1)continue;message.write(payload);if(message.size()>8*1024*1024)throw new IOException("Browser message limit");if((a&128)==0)continue;Object parsed=Json.parse(message.toString(StandardCharsets.UTF_8));message.reset();if(!(parsed instanceof Map<?,?> m))continue;Object id=m.get("id");if(id instanceof Number num){var f=calls.remove(num.intValue());if(f!=null){if(m.containsKey("error"))f.completeExceptionally(new IOException("Browser rejected command"));else f.complete(m.get("result"));}}else events.add(m);}}
             catch(Exception ignored){}finally{for(var f:calls.values())f.completeExceptionally(new IOException("Browser disconnected"));calls.clear();closed=true;}
         }
-        public void close(){closed=true;try{socket.close();}catch(IOException ignored){}}
+        public void close(){
+            try {
+                if(!closed) send("Browser.close",Map.of(),null);
+            } catch(IOException ignored) {
+                // A disconnected browser has already stopped accepting commands.
+            } finally {
+                closed=true;
+                try { socket.close(); } catch(IOException ignored) {}
+            }
+        }
     }
 }

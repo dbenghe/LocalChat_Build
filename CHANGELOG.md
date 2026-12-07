@@ -1,3 +1,10 @@
+## 1.33.28 - Gedeelde dwarsmaat met één merk
+
+- Volg bij een samengestelde maatketen ook de dwarsketen die alleen bij één of enkele groepsleden is benoemd. Verwerk herhaalde merken zoals 2 x V1. Controleer per rechthoekige voorziening de eigen breedte, de gedeelde hoogte en de maatstrepen op het bijbehorende contour. Behoud afzonderlijke renvooiregels en meld onbevestigde koppelingen.
+
+- Koppel kozijnmaten aan de bewezen opening, ook wanneer een kleinere sponningcontour zichtbaar is. Lees alle eigen X-ordinaten van een elektrakegel zonder de dwarsmaat van een inbouwdoos over te nemen.
+- Volg het geïsoleerde Edge-profiel via de browserverbinding wanneer het startproces succesvol eindigt.
+
 ## 1.33.27 - Gedeelde kozijnmaatketens
 
 - Koppel afzonderlijk benoemde kozijnen aan dezelfde renvooiregel als een gezamenlijke maatketen ze expliciet groepeert. Bevestig per exemplaar het eigen contour en beide maatassen; controleer het aantal en voorkom dubbele toewijzing.

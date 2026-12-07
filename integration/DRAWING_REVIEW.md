@@ -76,3 +76,9 @@ Bij kopsleuven aan twee zijden moeten de bovenste en onderste X-ketens overeenko
 ### Gedeelde maatketen bij verschillende kozijnmerken
 
 Wanneer één renvooiregel meerdere gelijke kozijnen opgeeft en de tekening verschillende merken op een expliciet gezamenlijke maatketen zet, koppel de benoemde kozijnen aan die renvooiregel. Bevestig bij ieder exemplaar de eigen contour en de maatstrepen op beide fysieke assen. Een maatketen mag een hoogte voor meerdere kozijnen delen; afzonderlijke breedtes en positie moeten bij de juiste contour passen. Controleer het aantal en voorkom dubbele toewijzing aan een andere renvooiregel. Onbevestigde exemplaren blijven open.
+
+### Een groepslid benoemt de gedeelde dwarsmaat
+
+Bijvoorbeeld: Tsp + V2 + Ssp staat op de horizontale keten en alleen Ssp bij de verticale keten. Gebruik de dwarsmaat voor andere groepsleden als de maatstrepen op beide contourgrenzen aansluiten en beide assen de tabelmaten bevestigen. De naam op de dwarsketen en dezelfde maatwaarde geven op zichzelf geen bewijs. Houd afzonderlijke renvooiregels aan en controleer de aantallen. Dezelfde werkwijze geldt voor andere rechthoekige voorzieningen met bewezen contouren. De dwarsketen kan ook een deelgroep noemen. Bij 2 x V1 moet ieder geteld exemplaar een eigen bewezen contour hebben.
+
+Bij een kozijn met sponning kunnen binnencontouren en onderbroken lijnen kleiner zijn dan de bedoelde opening. Zoek de twee maatketens over alle passende contouren en neem de contour die aan beide ketens is gekoppeld. Een elektrakegel mag de dwarsmaat van een Attema-doos niet lenen. Lees de volledige eigen X-keten en houd de dwarspositie open als die niet op hetzelfde symbool is aangetoond.

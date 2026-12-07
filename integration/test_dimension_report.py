@@ -233,6 +233,13 @@ with pdf.open() as sample:
     box=(x0,z0,x1,z1)
     pair=window_dimension_pair(page,[hword,top,bottom],None,box,width,height)
     assert pair and pair[1][3]=="ordinaten 2858 - 375 = 2483"
+    from mbs_untagged_dimensions import dimensioned_window_contour
+    smaller = (x0,z0,x1,z1-14,height,width)
+    specified = (x0,z0,x1,z1,width,height)
+    chosen = dimensioned_window_contour(page,[hword,top,bottom],None,[smaller,specified],None)
+    assert chosen and chosen[0]==specified
+    assert dimensioned_window_contour(page,[hword,top],None,[smaller,specified],None) is None
+
     assert window_dimension_pair(page,[hword,top,bottom],None,box,width,2473) is None
     other=word((414,z1-9,438,z1),"375")
     assert window_dimension_pair(page,[hword,top,other],None,box,width,height) is None
@@ -278,3 +285,58 @@ with pdf.open() as sample:
     detached = word((370,289,415,299),"Rsp + U")
     assert not shared_window_chain(page,"Rsp",2,dimensions,[detached,*labels],None,parse,set())
 print("PASS: gedeelde kozijnketen met afzonderlijke merken; aantal, eigendom en aansluiting gecontroleerd")
+
+from mbs_untagged_dimensions import shared_axis_openings
+
+with pdf.open() as sample:
+    page = sample.new_page(width=700,height=650)
+    page.draw_line((60,300),(370,300),width=.2)
+    page.draw_line((470,119),(470,250),width=.2)
+    primary = word((374,289,450,299),"Tsp + V2 + Ssp")
+    secondary = dict(word((459,91,469,115),"Ssp"),horiz=False)
+    tsp, ssp = {}, {}
+    labels = [word((127,139,145,151),"Tsp"), word((217,139,233,151),"V2"),
+              word((317,139,339,151),"Ssp")]
+    dims = {"tsp": (("box",(1020.,1530.)),), "ssp": (("box",(690.,1530.)),)}
+    rows = {"tsp": [(tsp,2,dims["tsp"])], "ssp": [(ssp,1,dims["ssp"])]}
+    def prove(row, caption, axes):
+        assert axes == {True:{300}, False:{470}}
+        if row is ssp and caption.x0 < 300 or row is tsp and caption.x0 > 300:
+            return None
+        return caption, ["maten"]
+    captions = [primary,secondary,*labels]
+    found = shared_axis_openings(page,rows,captions,None,lambda _: (),prove)
+    assert [mark for mark,_ in found[id(tsp)][1]] == ["tsp","v2"]
+    assert [mark for mark,_ in found[id(ssp)][1]] == ["ssp"]
+    assert not shared_axis_openings(page,rows,[primary,*labels],None,lambda _: (),prove)
+    assert not shared_axis_openings(page,rows,captions,None,lambda _: (),
+                                  lambda row,label,axes: prove(row,label,axes) if label.x0 != 217 else None)
+
+    # Repeated labels and a perpendicular caption that lists only part of the group.
+    repeated = dict(primary,tekst="2 x Tsp + V2 + Ssp")
+    partial = dict(secondary,tekst="Ssp + V2")
+    repeated_caption = word((174,139,190,151),"Tsp")
+    repeated_rows = {"tsp": [(tsp,3,dims["tsp"])], "ssp": [(ssp,1,dims["ssp"])]}
+    found = shared_axis_openings(page,repeated_rows,[repeated,partial,*labels,repeated_caption],None,
+                                 lambda _: (),prove)
+    assert [mark for mark,_ in found[id(tsp)][1]] == ["tsp","tsp","v2"]
+    assert not shared_axis_openings(page,repeated_rows,[repeated,partial,*labels],None,lambda _: (),prove)
+
+print("PASS: gedeelde dwarsmaat met een merk, afzonderlijke aantallen en ontbrekend contourbewijs")
+
+from mbs_untagged_dimensions import electrical_positions
+
+with pdf.open() as sample:
+    page = sample.new_page(width=700,height=650)
+    for a,b in ((36,100),(100,140),(140,200),(200,300)):
+        page.draw_line((a,200),(b,200),width=.2)
+    positions = ((100,"0"),(140,"200"),(200,"500"),(300,"1000"))
+    values=[]
+    for x,value in positions:
+        page.draw_line((x,195),(x,205),width=.2)
+        values.append(dict(word((x-8,181,x-.7,198),value),horiz=False))
+    label=word((36,189,76,199),"Elektrakegel 21.8")["rect"]
+    assert electrical_positions(page,values,[label],None,2)==((200,500),1000)
+    assert electrical_positions(page,values,[label],None,1) is None
+    assert electrical_positions(page,[values[0],*values[2:]],[label],None,2) is None
+print("PASS: alle eigen ordinaten, ontbrekende waarden en selectie van de gedimensioneerde opening")

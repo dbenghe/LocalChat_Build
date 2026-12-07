@@ -70,7 +70,7 @@ def _axis_evidence(lines, words, table, box, horizontal, required, coordinates):
     return sorted(found,key=lambda candidate: candidate[0])
 
 
-def window_dimension_pair(page, words, table, contour, width, height, group_axes=None):
+def _window_dimension_match(page, words, table, contour, width, height, group_axes=None):
     """Both dimensions must span the same confirmed window contour at one scale."""
     cache=getattr(page,"_mbs_xy_position_vectors",None)
     lines = cache[1] if cache is not None else getattr(page,"_mbs_window_native_lines",None)
@@ -84,7 +84,31 @@ def window_dimension_pair(page, words, table, contour, width, height, group_axes
     if not matches:
         return None
     h_fit,v_fit=min(matches,key=lambda pair: pair[0][0]+pair[1][0])
-    return [(True,width,h_fit[2],h_fit[3]),(False,height,v_fit[2],v_fit[3])]
+    return h_fit[0]+v_fit[0], [(True,width,h_fit[2],h_fit[3]),(False,height,v_fit[2],v_fit[3])]
+
+
+def window_dimension_pair(page, words, table, contour, width, height, group_axes=None):
+    match = _window_dimension_match(page, words, table, contour, width, height, group_axes)
+    return match[1] if match else None
+
+
+def dimensioned_window_contour(page, words, table, boxes, group_axes):
+    """Distinguish a measured opening from smaller outlines of its rebate or reinforcement."""
+    matches = []
+    for box in boxes:
+        proof = _window_dimension_match(page, words, table, box[:4], *box[4:], group_axes)
+        if proof is not None:
+            matches.append((proof[0], box, proof[1]))
+    matches.sort(key=lambda result: result[0])
+    if not matches:
+        return None
+    score, box, pair = matches[0]
+    for alternative, other, _ in matches[1:]:
+        if max(abs(a-b) for a,b in zip(box[:4],other[:4])) <= 1:
+            continue
+        if alternative-score < 1:
+            return None
+    return box, pair
 
 def electrical_ordinate(page, words, labels, table):
     """Read a single native position inside a labelled x-ordinate chain."""
@@ -188,3 +212,157 @@ def shared_window_chain(page, mark, quantity, dimensions, text_lines, table, art
     if any(len(coordinates) != 1 for coordinates in axes.values()):
         return None
     return [matches[0] for matches in labels], dict(axes), sorted(members)
+
+
+
+def _caption_coordinates(vectors, caption):
+    rect = caption["rect"]
+    horizontal = caption["horiz"]
+    low, high, near, far = ((rect.x0, rect.x1, rect.y0, rect.y1) if horizontal
+                             else (rect.y0, rect.y1, rect.x0, rect.x1))
+    return {coord for h,coord,a,b in vectors if h == horizontal
+            and near-4 <= coord <= far+5
+            and (abs(b-low)<=20 or abs(a-high)<=20)}
+
+
+def _dimension_group(text):
+    """Read drawing captions such as '2 x V1 + Tsp'."""
+    counts = {}
+    for part in text.strip().casefold().split("+"):
+        match = re.fullmatch(r"\s*(?:(\d{1,2})\s*[x×]\s*)?([a-z0-9][a-z0-9/_-]*)\s*", part)
+        if not match:
+            return {}
+        quantity = int(match[1] or "1")
+        name = match[2]
+        if quantity == 0 or name in counts:
+            return {}
+        counts[name] = quantity
+    return counts
+
+
+def _dimension_group(text):
+    """Read drawing captions such as '2 x V1 + Tsp'."""
+    counts = {}
+    for part in text.strip().casefold().split("+"):
+        match = re.fullmatch(r"\s*(?:(\d{1,2})\s*[x×]\s*)?([a-z0-9][a-z0-9/_-]*)\s*", part)
+        if not match:
+            return {}
+        quantity = int(match[1] or "1")
+        name = match[2]
+        if quantity == 0 or name in counts:
+            return {}
+        counts[name] = quantity
+    return counts
+
+
+def shared_axis_openings(page, rows, text_lines, table, article_sizes, verify):
+    """Confirm compound groups against one perpendicular chain, including repeated marks."""
+    captions = [(line, _dimension_group(line["tekst"])) for line in text_lines
+                if (table is None or not table.intersects(line["rect"]))]
+    groups = [(line, counts) for line, counts in captions if len(counts) >= 2]
+    if not groups:
+        return {}
+
+    vectors = getattr(page, "_mbs_window_native_lines", None)
+    if vectors is None:
+        vectors, _ = _solid_axes(page.get_drawings())
+        page._mbs_window_native_lines = vectors
+    accepted = defaultdict(list)
+    for primary, counts in groups:
+        total = sum(counts.values())
+        if not 2 <= total <= 8:
+            continue
+        horizontal = primary["horiz"]
+        members = counts.keys()
+        if any(other is not primary and other["horiz"] == horizontal and members & other_counts.keys()
+               for other, other_counts in groups):
+            continue
+        owners = members & rows.keys()
+        if not owners or any(len(rows[name]) != 1 for name in owners):
+            continue
+        candidates = {name: rows[name][0] for name in owners}
+        if sum(item[1] for item in candidates.values()) != total:
+            continue
+
+        primary_coordinates = _caption_coordinates(vectors, primary)
+        if len(primary_coordinates) != 1:
+            continue
+        secondary = {(line["tekst"].strip(), coord) for line, subset in captions
+                     if line["horiz"] != horizontal and subset and subset != counts
+                     and all(quantity <= counts.get(name, 0) for name, quantity in subset.items())
+                     for coord in _caption_coordinates(vectors, line)}
+        if len(secondary) != 1:
+            continue
+        anchor, coordinate = secondary.pop()
+        axes = {horizontal: primary_coordinates, not horizontal: {coordinate}}
+        matches = defaultdict(list)
+        boxes = []
+        for mark in sorted(members, key=lambda value: (value not in owners, value)):
+            possibilities = []
+            for name in ([mark] if mark in owners else sorted(owners)):
+                row, quantity, dimensions = candidates[name]
+                if len(matches[name]) + counts[mark] > quantity:
+                    continue
+                labels = window_mark_with_size(mark, dimensions, text_lines, table,
+                                               article_sizes, allow_unstacked=True)
+                if len(labels) != counts[mark]:
+                    continue
+                proofs = [verify(row, label, axes) for label in labels]
+                if all(proof is not None for proof in proofs):
+                    possibilities.append((name, proofs))
+            if len(possibilities) != 1:
+                break
+            name, proofs = possibilities[0]
+            for box, measures in proofs:
+                if any(box.intersects(old) for old in boxes):
+                    break
+                boxes.append(box)
+                matches[name].append((mark, measures))
+            else:
+                continue
+            break
+        if len(boxes) == total:
+            for name, confirmed in matches.items():
+                row = candidates[name][0]
+                accepted[id(row)].append((anchor, confirmed))
+    return {key: proofs[0] for key, proofs in accepted.items() if len(proofs) == 1}
+
+def electrical_positions(page, words, labels, table, quantity):
+    """Read an entire X ordinate chain attached to the cone label and verify its scale."""
+    if len(labels) != 1 or not isinstance(quantity,int) or quantity < 1:
+        return None
+    label = labels[0]
+    lines = getattr(page, "_mbs_window_native_lines", None)
+    if lines is None:
+        lines,_ = _solid_axes(page.get_drawings())
+        page._mbs_window_native_lines=lines
+    bands=defaultdict(set)
+    for h,c,a,b in lines:
+        if h and label.y0 <= c <= label.y1+5:
+            bands[c].add((a,b))
+    results=set()
+    for c,edges in bands.items():
+        linked={b for a,b in edges if label.x0-6 <= a <= label.x1 and b>label.x1}
+        for start in linked:
+            chain=[start]
+            for _ in range(quantity+1):
+                ends={b for a,b in edges if abs(a-chain[-1])<=.6 and b>chain[-1]+1}
+                if len(ends)!=1:
+                    break
+                chain.append(ends.pop())
+            if len(chain)!=quantity+2 or any(abs(a-chain[-1])<=.6 for a,_ in edges):
+                continue
+            if not all(_has_tick(lines,True,c,x) for x in chain):
+                continue
+            readings=[_ordinates(words,True,c,x,table) for x in chain]
+            for side,(zero,_) in readings[0].items():
+                if zero or not all(side in r for r in readings):
+                    continue
+                values=tuple(r[side][0] for r in readings)
+                end=values[-1]
+                if end<=0 or any(a>=b for a,b in zip(values,values[1:])):
+                    continue
+                if all(math.isclose((x-start)/(chain[-1]-start), value/end, abs_tol=.003)
+                       for x,value in zip(chain,values)):
+                    results.add((values[1:-1],end))
+    return next(iter(results)) if len(results)==1 else None
