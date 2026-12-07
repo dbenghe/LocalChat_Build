@@ -365,3 +365,11 @@ assert _intersection_ink(ink,50,50)
 assert not _intersection_ink(ink[:1],50,50)
 assert not _intersection_ink(ink,56,50)
 print("PASS: ondubbelzinnige omgezette keten en echt snijpunt op het symbool")
+
+from mbs_position_checks import _edge_coverage, _gain_center
+
+assert _edge_coverage([(True,10,0,45),(True,10,50,100)],10,0,100)==.95
+assert _edge_coverage([(True,10,0,45),(True,10,10,50)],10,0,100)==.5
+gain_ink=[("l",pdf.Point(45,50),pdf.Point(55,50)),("l",pdf.Point(50,45),pdf.Point(50,55))]
+assert _gain_center(gain_ink,50,50) and not _gain_center(gain_ink,51,50)
+print("PASS: verspringende elementrand en gemeten kruising vallen op het symbool")

@@ -1,3 +1,7 @@
+## 1.33.31 - Positiematen van Gain
+
+- Volg een Gain-maatketen om de hoek. Controleer ook een afzonderlijke onbenoemde maatketen als die op hetzelfde aanzicht, dezelfde elementranden en dezelfde ingetekende symbolen aansluit. Controleer alle posities tegen het aantal in het renvooi en behoud een waarschuwing bij twijfel.
+
 ## 1.33.30 - Maatketens bij elektrakegels
 
 - Lees dicht bij elkaar geplaatste X-maten ook als de maattekst verspringt. Koppel elk getekend leidinguiteinde aan zijn eigen Attema-doos of uitsparingskegel. Meld een maatverschil als meerdere dwarsmaten voor hetzelfde gekoppelde symbool zijn opgegeven.

@@ -209,3 +209,163 @@ def total_reviews(page, words, views):
         return [("Totale breedte (X)", f"Geen eenduidige totaalmaat over de volledige breedte van het vooraanzicht. "
                  f"Controleer de buitenmaat in het tekenbestand (schaalindicatie circa {round(width / 5) * 5} mm).", region)]
     return []
+
+def _position_measure(words, horizontal, coord, start, end, scale):
+    from mbs_axis_evidence import _value_on_segment
+    value = _value_on_segment(words,horizontal,coord,start,end,scale)
+    if value is not None:
+        return value
+    expected=(end-start)*scale*25.4/72
+    for word in words:
+        if word["horiz"] != horizontal or not re.fullmatch(r"[1-9][0-9]{0,4}",word["tekst"]):
+            continue
+        v=int(word["tekst"])
+        r=word["rect"]
+        left,right,near,far=(r.x0,r.x1,r.y0,r.y1) if horizontal else (r.y0,r.y1,r.x0,r.x1)
+        if abs(v-expected)<1.1 and near-3<=coord<=far+3 and left<=end+17 and right>=start-17:
+            return v
+    return None
+
+
+def _dimension_stations(lines, direction, coord, run, words, scale):
+    from mbs_axis_evidence import _has_tick
+    points=[p for p in sorted(run) if _has_tick(lines,direction,coord,p)]
+    if len(points)<3:
+        return None
+    intervals=[_position_measure(words,direction,coord,a,b,scale) for a,b in zip(points,points[1:])]
+    if any(v is None for v in intervals):
+        return None
+    return points
+
+
+def gain_position_axes(page, article, words, captions, table):
+    """Prove positional axes of numbered Gain inserts with their projected symbols."""
+    from mbs_axis_evidence import _solid_axes, _has_tick
+    from mbs_untagged_dimensions import _dimension_run, _short_dimension_lines
+
+    mark=article["pos"]
+    quantity=article.get("aantal_n")
+    if not re.fullmatch(r"[A-Z0-9-]{2,12}",mark,re.I) or not isinstance(quantity,int) or not 1<=quantity<=50:
+        return None
+    captions=[c for c in captions if not table or not table.intersects(c["rect"])]
+    labels=[c["rect"] for c in captions if c["horiz"] and c["tekst"].strip().casefold()==mark.casefold()]
+    if not labels:
+        return None
+    views=[c for c in captions if re.match(r"^(?:Boven|Voor)aanzicht\b",c["tekst"],re.I)]
+    if not views:
+        return None
+    drawings=page.get_drawings()
+    lines,outline=_solid_axes(drawings)
+    lines.extend(_short_dimension_lines(drawings))
+    bands=[defaultdict(set),defaultdict(set)]
+    for horizontal,at,a,b in lines:
+        bands[int(horizontal)][at].add((a,b))
+    ink=[item for path in drawings if path.get("color")== (0.,0.,0.)
+         and path.get("dashes","").strip()=="[] 0"
+         for item in path["items"] if item[0]=="l"]
+    possible=set()
+    for view in views:
+        caption=view["rect"]
+        scale=scale_near_caption(words,caption)
+        if not scale:
+            continue
+        horizontal=[]
+        for label in labels:
+            if abs(label.y1-caption.y0)>page.rect.height*.52:
+                continue
+            for y,spans in bands[1].items():
+                if not label.y1-2<y<label.y1+8:
+                    continue
+                anchors={a for a,b in spans if label.x0-25<=a<=label.x0 and b>=label.x1-1
+                         and _has_tick(lines,True,y,a)}
+                for anchor in anchors:
+                    run=_dimension_run(spans,anchor,-1)
+                    xs=_dimension_stations(lines,True,y,run,words,scale)
+                    if xs and xs[0]<(caption.x0+caption.x1)/2<xs[-1]:
+                        corners={(x,y) for x in (run[-1],
+                                                *(start for start,end in spans if abs(end-xs[0])<.13),
+                                                *(end for start,end in spans if abs(start-anchor)<.13))
+                                 if x<xs[0]-.8 or x>xs[-1]+.8}
+                        horizontal.append((y,xs,corners))
+        if not horizontal:
+            continue
+        for _,xs,_ in horizontal:
+            left,right=xs[0],xs[-1]
+            related=[(y,stations,corners) for y,stations,corners in horizontal
+                     if abs(stations[0]-left)<.45 and abs(stations[-1]-right)<.45]
+            xvalues={round((x-left)*scale*25.4/72) for _,stations,_ in related for x in stations[1:-1]}
+            xlevels={left+value*72/(scale*25.4) for value in xvalues}
+            all_corners={point for _,_,corners in related for point in corners}
+            vertical=[]
+            for x,spans in bands[0].items():
+                if left-1<=x<=right+1:
+                    continue
+                tick_points={a for a,b in spans if _has_tick(lines,False,x,a)}
+                for first in tick_points:
+                    run=_dimension_run(spans,first,1)
+                    ys=_dimension_stations(lines,False,x,run,words,scale)
+                    if not ys:
+                        continue
+                    top,bottom=ys[0],ys[-1]
+                    if not top<bottom<caption.y0 or caption.y0-bottom>page.rect.height*.20:
+                        continue
+                    if any(bottom<other["rect"].y0<caption.y0
+                           and left<(other["rect"].x0+other["rect"].x1)/2<right for other in views):
+                        continue
+                    if not all(_edge_coverage(outline,edge,left,right)>.55 for edge in (top,bottom)):
+                        continue
+                    attached=any(abs(x-cx)<.35 and any(min(abs(a-cy),abs(b-cy))<.35 for a,b in spans)
+                                 for cx,cy in all_corners)
+                    if not attached:
+                        labelled=any(not c["horiz"] and re.search(r"[a-z]",c["tekst"],re.I)
+                                     and c["rect"].x0-6<x<c["rect"].x1+6
+                                     and (abs(c["rect"].y0-bottom)<30 or abs(c["rect"].y1-top)<30)
+                                     for c in captions)
+                        joins_foreign=any(any(abs(c-x)<.13 or abs(d-x)<.13 for c,d in edges)
+                                          for at,edges in bands[1].items()
+                                          if any(abs(a-at)<.13 or abs(b-at)<.13 for a,b in spans
+                                                 if a<top-4 or b>bottom+4))
+                        if labelled or joins_foreign:
+                            continue
+                    vertical.append((top,bottom,tuple(ys[1:-1]),attached))
+            for top,bottom,positions,attached in vertical:
+                if attached:
+                    ylevels={round(y,2) for a,b,items,own in vertical
+                             if own and abs(a-top)<.45 and abs(b-bottom)<.45 for y in items}
+                else:
+                    # An unlabelled, separate chain must span the same view. Do not mix it with an owned chain.
+                    if any(own and abs(a-top)<.45 and abs(b-bottom)<.45 for a,b,_,own in vertical):
+                        continue
+                    ylevels={round(y,2) for y in positions}
+                matched={(x,y) for x in xlevels for y in ylevels if _gain_center(ink,x,y)}
+                if len(matched)!=quantity or {x for x,_ in matched}!=set(xlevels) or {y for _,y in matched}!=ylevels:
+                    continue
+                points=tuple(sorted((round((x-left)*scale*25.4/72),round((bottom-y)*scale*25.4/72)) for x,y in matched))
+                kind="Y" if view["tekst"].casefold().startswith("boven") else "Z"
+                possible.add((kind,points,attached))
+    return next(iter(possible)) if len(possible)==1 else None
+
+def _edge_coverage(outline, y, left, right):
+    covered, last = 0, left
+    for a,b in sorted((max(a,left),min(b,right)) for h,k,a,b in outline
+                      if h and abs(k-y)<.6 and a<right and b>left):
+        if b>last:
+            covered+=b-max(a,last)
+            last=b
+    return covered/(right-left)
+
+
+def _gain_center(items,x,y):
+    # Require ink that is actually centered on both tick projections.
+    angles=set()
+    for _,a,b in items:
+        if not (abs(a.x-x)<9 and abs(a.y-y)<9 and abs(b.x-x)<9 and abs(b.y-y)<9):
+            continue
+        vector=b-a
+        squared=vector.x**2+vector.y**2
+        if squared<.36:
+            continue
+        t=((x-a.x)*vector.x+(y-a.y)*vector.y)/squared
+        if -.24<=t<=1.24 and abs(x-a.x-t*vector.x)<.7 and abs(y-a.y-t*vector.y)<.7:
+            angles.add(round(math.degrees(math.atan2(vector.y,vector.x))/45)%4)
+    return len(angles)>=2

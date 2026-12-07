@@ -445,6 +445,31 @@ def apply(root):
                '    "MAAT_GEDEELDE_KETEN_CONFLICT", "MAAT_NIET_TE_KOPPELEN",')
         compile(edits[report], str(report), "exec")
 
+
+    if (extra.is_file() and (root / "mbs_position_checks.py").is_file()
+            and "from mbs_position_checks import gain_position_axes"
+            not in edits.get(extra, extra.read_text(encoding="utf-8-sig"))):
+        change(extra, '                if len(axes) < 2:\n                    goed = ',
+               """                if len(axes) < 2 and family == "Gain":
+                    from mbs_position_checks import gain_position_axes
+                    bewijs = gain_position_axes(page, s["regel"], woorden, tekstregels(page), tabelgebied)
+                    if bewijs is not None:
+                        richting, punten, omgezette_keten = bewijs
+                        bewijssoort = ("doorlopende maatketen om de hoek" if omgezette_keten
+                                       else "losse maatketen, gekoppeld via dezelfde symbolen en elementranden")
+                        as_x = ", ".join(map(str, sorted({x for x, _ in punten})))
+                        as_dwars = ", ".join(map(str, sorted({y for _, y in punten})))
+                        aanzicht = "Bovenaanzicht" if richting == "Y" else "Vooraanzicht"
+                        s["assen"][f"{aanzicht}|H"] = f"X = {as_x} mm; eigen maatketen"
+                        s["assen"][f"{aanzicht}|V"] = f"{richting} = {as_dwars} mm; {bewijssoort}"
+                        s["note"] += (f". Alle {len(punten)} Gain-posities: X = {as_x} mm en "
+                                      f"{richting} = {as_dwars} mm, via {bewijssoort}.")
+                        axes.update(("X", richting))
+                        s["positie_strikte_assen"] = sorted(axes)
+                if len(axes) < 2:
+                    goed = """)
+        compile(edits[extra], str(extra), "exec")
+
     checker = root / "mbs_pdf_checker_pdfcontrol.py"
     if checker.is_file() and "from mbs_dimension_report import pdf_measurements" not in checker.read_text(encoding="utf-8-sig"):
         change(checker, "    if vroege_bevindingen:\n", """    if extra is not None:
