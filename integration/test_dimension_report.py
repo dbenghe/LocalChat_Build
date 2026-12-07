@@ -354,3 +354,14 @@ with pdf.open() as sample:
     assert ((70, 100), (70, 160)) not in set(_wire_ends(paths))
     assert ((50, 100), (43, 175)) not in set(_wire_ends(paths[:1]))
 print("PASS: volg verbonden leiding; overbrug geen ontbrekend lijnstuk")
+
+from mbs_untagged_dimensions import _dimension_run, _intersection_ink
+
+assert _dimension_run({(10,20),(20,21),(21,30)},30,-1)==[30,21,20,10]
+assert _dimension_run({(10,20),(21,30)},30,-1)==[30,21]
+assert _dimension_run({(10,20),(14,20),(20,30)},30,-1)==[30,20]
+ink=[("l",pdf.Point(45,50),pdf.Point(55,50)),("l",pdf.Point(50,45),pdf.Point(50,55))]
+assert _intersection_ink(ink,50,50)
+assert not _intersection_ink(ink[:1],50,50)
+assert not _intersection_ink(ink,56,50)
+print("PASS: ondubbelzinnige omgezette keten en echt snijpunt op het symbool")

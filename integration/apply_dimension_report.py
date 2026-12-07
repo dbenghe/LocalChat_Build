@@ -403,6 +403,48 @@ def apply(root):
                 continue""")
         compile(edits[extra], str(extra), "exec")
 
+
+    if (extra.is_file() and (root / "mbs_untagged_dimensions.py").is_file()
+            and "from mbs_untagged_dimensions import wrapped_electrical_chain"
+            not in edits.get(extra, extra.read_text(encoding="utf-8-sig"))):
+        change(extra, '            from mbs_untagged_dimensions import linked_electrical_cones',
+               """            from mbs_untagged_dimensions import wrapped_electrical_chain
+            from mbs_untagged_dimensions import linked_electrical_cones
+            doorlopend = wrapped_electrical_chain(page, woorden, tekstregels(page), tabelgebied, s["regel"])
+            if doorlopend:
+                aantal, maat, dwarsas, rand = doorlopend
+                s["regel"]["aantal_n"] = aantal
+                s["regel"]["aantal"] = str(aantal)
+                aanzicht = "bovenaanzicht" if dwarsas == "Y" else "vooraanzicht"
+                s["assen"] = {
+                    f"{aanzicht}|H": f"X op de eigen maatketen ({aantal} posities)",
+                    f"{aanzicht}|V": f"{dwarsas} = {maat} mm vanaf de {rand}, zelfde omgezette maatketen",
+                }
+                s["verdict"] = "OK"
+                s["note"] = (f"X: {aantal} posities in de eigen maatketen. "
+                             f"{dwarsas} = {maat} mm vanaf de {rand} op de omgezette keten; "
+                             f"maatstrepen en symbolen sluiten aan in het {aanzicht}.")
+                continue""")
+        change(extra, '                s["verdict"] = "OK"\n                s["note"] = (f"X = {xwaarden}',
+               """                if any(isinstance(z, str) for _, z, _, _ in verbindingen):
+                    s["verdict"], s["tweede_onduidelijk"] = "CONTROLEREN", True
+                    s["note"] = (f"X = {xwaarden} mm. De leidingen lopen naar {doos}; "
+                                 f"de maatketens geven verschillende dwarsmaten ({zwaarden} mm). "
+                                 "Laat de bedoelde maat bevestigen.")
+                    bevindingen.append(Bevinding("MAAT_GEDEELDE_KETEN_CONFLICT", "CONTROLEREN",
+                                                 s["kort"], s["note"], rect=s["labels"][0], bron="A"))
+                    continue
+                s["verdict"] = "OK"
+                s["note"] = (f"X = {xwaarden}""")
+        compile(edits[extra], str(extra), "exec")
+
+
+    report = root / "mbs_dimension_report.py"
+    if report.is_file() and '"MAAT_GEDEELDE_KETEN_CONFLICT"' not in report.read_text(encoding="utf-8-sig"):
+        change(report, '    "MAAT_NIET_TE_KOPPELEN",',
+               '    "MAAT_GEDEELDE_KETEN_CONFLICT", "MAAT_NIET_TE_KOPPELEN",')
+        compile(edits[report], str(report), "exec")
+
     checker = root / "mbs_pdf_checker_pdfcontrol.py"
     if checker.is_file() and "from mbs_dimension_report import pdf_measurements" not in checker.read_text(encoding="utf-8-sig"):
         change(checker, "    if vroege_bevindingen:\n", """    if extra is not None:

@@ -5,7 +5,7 @@ from collections import defaultdict
 
 import pymupdf as pdf
 
-from mbs_axis_evidence import _has_tick, _solid_axes
+from mbs_axis_evidence import _has_tick, _solid_axes, _value_on_segment
 
 
 def _numbers(words, horizontal, coordinate, low, high, table):
@@ -368,7 +368,7 @@ def electrical_positions(page, words, labels, table, quantity):
     return next(iter(results)) if len(results)==1 else None
 
 
-_MV50_BOX = re.compile(r'\battema\s+mv(?:d)?\s*[/.-]?\s*50\s+(?:inbouwdoos|duo[\s-]*doos)\s*[Øø⌀]\s*19\b', re.I)
+_MV50_BOX = re.compile(r'\battema\s+mv(?:d)?\s*[/.-]?\s*50\s+(?:inbouwdoos|duo[\s-]*doos)\s*[Øø⌀]\s*19\b|\battema\s+uitsparingskegel\s*[Øø⌀]\s*19\b', re.I)
 
 
 def _chains(lines, words, table, caption, frame=None):
@@ -382,6 +382,28 @@ def _chains(lines, words, table, caption, frame=None):
             bands[coord].add((start, end))
     for coord, spans in bands.items():
         edges = sorted(spans)
+        if frame is not None and horizontal:
+            origin, limit, scale = frame
+            label_extension=any(low-6<=a<=high+6 and abs(b-origin)<=.8 for a,b in edges)
+            if label_extension:
+                tick_coords=sorted({x for ab in edges for x in ab if origin-.8<=x<=limit+.8
+                                    and _has_tick(lines,True,coord,x)})
+                if tick_coords and abs(tick_coords[0]-origin)<=.8:
+                    values=[]
+                    for x in tick_coords:
+                        if not origin+.3<x<limit-.3:
+                            continue
+                        value=round((x-origin)/scale)
+                        matches={int(word["tekst"]) for word in words if not word["horiz"]
+                                 and re.fullmatch(r"[0-9]{1,5}",word["tekst"])
+                                 and abs(int(word["tekst"])-value)<=1
+                                 and min(abs(x-word["rect"].x0),abs(x-word["rect"].x1))<=2.4
+                                 and min(abs(coord-word["rect"].y0),abs(coord-word["rect"].y1))<=35
+                                 and (table is None or not table.intersects(word["rect"]))}
+                        if len(matches)==1:
+                            values.append((x,matches.pop()))
+                    if values:
+                        yield origin,limit,scale,tuple(values)
         for start, end in edges:
             if not (low - 6 <= start <= high + 6 or low - 6 <= end <= high + 6):
                 continue
@@ -409,7 +431,7 @@ def _chains(lines, words, table, caption, frame=None):
                             r = word["rect"]
                             if (not word["horiz"] and (table is None or not table.intersects(r))
                                     and min(abs(x-r.x0),abs(x-r.x1))<=2.4
-                                    and min(abs(coord-r.y0),abs(coord-r.y1))<=10
+                                    and min(abs(coord-r.y0),abs(coord-r.y1))<=35
                                     and any(abs(int(n)-value)<=1 for n in re.findall(r"\b\d{1,5}\b", word["tekst"]))):
                                 n=min((int(n) for n in re.findall(r"\b\d{1,5}\b",word["tekst"])),
                                       key=lambda n:abs(n-value))
@@ -526,11 +548,142 @@ def linked_electrical_cones(page, words, captions, table, article, rows):
             station = min(candidates)[1]
             named = ends[(p,q)]
             z = sorted({value for _,value in named})
-            if len(z)>1:
-                break
-            matches.append((station,z[0],p,q))
+            transverse = z[0] if len(z)==1 else "/".join(map(str,z))
+            matches.append((station,transverse,p,q))
             labels.update(name for name,_ in named)
         else:
             if len(matches)==quantity and len({q for _,_,_,q in matches})==quantity:
                 evidence.add((" / ".join(sorted(labels)),tuple(matches)))
     return next(iter(evidence)) if len(evidence)==1 else None
+
+def _vertical_number_spans(page):
+    # Tekla places close ordinate labels at different heights on the same tick chain.
+    for block in page.get_text("dict")["blocks"]:
+        for line in block.get("lines", ()):
+            if abs(line["dir"][1]) < .95:
+                continue
+            for span in line["spans"]:
+                value = span["text"].strip()
+                if re.fullmatch(r"[0-9]{1,5}", value):
+                    yield {"tekst": value, "rect": pdf.Rect(span["bbox"]), "horiz": False}
+
+
+def _short_dimension_lines(drawings):
+    for path in drawings:
+        if not 0 < (path.get("width") or 0) < .35 or path.get("dashes","").strip() != "[] 0":
+            continue
+        for item in path["items"]:
+            if item[0] == "l":
+                _,p,q = item
+                if .25 < abs(p.x-q.x) < 3 and abs(p.y-q.y)<.06:
+                    yield True,(p.y+q.y)/2,min(p.x,q.x),max(p.x,q.x)
+
+
+def _dimension_run(segments, start, direction):
+    points=[start]
+    while True:
+        candidates={end if direction>0 else left for left,end in segments
+                    if abs((left if direction>0 else end)-points[-1])<.13
+                    and (end-points[-1] if direction>0 else points[-1]-left)>.23}
+        if len(candidates)!=1:
+            return points
+        points.append(candidates.pop())
+
+
+def wrapped_electrical_chain(page, words, captions, table, article):
+    """Geometric evidence for a position code attached to one L-shaped dimension chain."""
+    position = article["pos"]
+    if not re.fullmatch(r"[0-9]{3,5}",position):
+        return None
+    drawing_caption = [v for v in captions if v["tekst"].strip()==position and v["horiz"]
+                       and (table is None or not table.intersects(v["rect"]))]
+    if len(drawing_caption)!=1:
+        return None
+    readings = [w for w in words if w["horiz"] and re.fullmatch(r"[1-9][0-9]?",w["tekst"])
+                and article["rect"].intersects(w["rect"]) and table is not None and table.intersects(w["rect"])]
+    if not readings:
+        return None
+    quantity=int(max(readings,key=lambda w:w["rect"].x1)["tekst"])
+    caption=drawing_caption[0]["rect"]
+    drawings=page.get_drawings()
+    lines,outline=_solid_axes(drawings)
+    lines.extend(_short_dimension_lines(drawings))
+    groups=defaultdict(set)
+    for h,c,a,b in lines:
+        if h and caption.y1 <= c <= caption.y1+7:
+            groups[c].add((a,b))
+    answers=set()
+    for y,spans in groups.items():
+        anchors={a for a,b in spans if caption.x0-25<a<caption.x0 and b>=caption.x1
+                 and _has_tick(lines,True,y,a)}
+        for end in anchors:
+            run=_dimension_run(spans,end,-1)
+            if len(run)!=quantity+3 or not all(_has_tick(lines,True,y,x) for x in run[:-1]):
+                continue
+            elbow=run[-1]
+            stations=sorted(run[1:-2])
+            scales={int(v) for v in re.findall(r"(?m)^\s*1\s*:\s*([1-9][0-9]?)\s*$",page.get_text())}
+            for scale in scales:
+                horizontal=[_value_on_segment(words,True,y,a,b,scale)
+                            for a,b in zip(reversed(run[1:-1]),reversed(run[:-2]))]
+                if not any(horizontal):
+                    continue
+                vertical=[(a,b) for h,k,a,b in lines if not h and abs(k-elbow)<.13]
+                if not any(min(abs(a-y),abs(b-y))<.13 for a,b in vertical):
+                    continue
+                marks={s for a,b in vertical for s in (a,b) if _has_tick(lines,False,elbow,s)}
+                references=[k for h,k,a,b in outline if h and a<=stations[0]+1 and b>=stations[-1]-1 and any(abs(k-u)<.25 for u in marks)]
+                # The reference and symbol height must be connected to the corner by the native line.
+                spans_y=sorted(vertical)
+                merged=[]
+                for a,b in spans_y:
+                    if merged and a<=merged[-1][1]+.2:
+                        merged[-1]=(merged[-1][0],max(merged[-1][1],b))
+                    else:
+                        merged.append((a,b))
+                for a,b in vertical:
+                    if a not in marks or b not in marks:
+                        continue
+                    value=_value_on_segment(words,False,elbow,a,b,scale)
+                    if value is None:
+                        target=(b-a)*scale*25.4/72
+                        values={int(w["tekst"]) for w in words if not w["horiz"]
+                                and re.fullmatch(r"[1-9][0-9]{0,3}",w["tekst"])
+                                and abs(int(w["tekst"])-target)<.9
+                                and abs(w["rect"].x1-elbow)<3
+                                and w["rect"].y0<=b+16 and w["rect"].y1>=a-16}
+                        value=next(iter(values)) if len(values)==1 else None
+                    if value is None or not any(low-.2<=min(y,a)<=max(y,b)<=high+.2 for low,high in merged):
+                        continue
+                    for edge,axis in ((a,b),(b,a)):
+                        if not any(abs(edge-k)<.35 for k in references):
+                            continue
+                        ink = [item for path in drawings if path.get("color")== (0.,0.,0.)
+                               and path.get("dashes","").strip()=="[] 0"
+                               and abs(path["rect"].y0-axis)<14
+                               for item in path["items"] if item[0]=="l"]
+                        if not all(_intersection_ink(ink,x,axis) for x in stations):
+                            continue
+                        # The longer reference segment on the far side is a complement, not a second position.
+                        answers.add((axis,edge,value,
+                                     "Y" if len(references)>=2 and max(references)-min(references)<70 else "Z"))
+    if not answers:
+        return None
+    if len({(round(axis,2),kind) for axis,_,_,kind in answers})!=1:
+        return None
+    axis,edge,value,kind=min(answers,key=lambda entry:entry[1])
+    return quantity,value,kind,"bovenrand" if edge<axis else "onderrand"
+
+
+def _intersection_ink(items,x,y):
+    # Near the projected station, require a two-direction cross, not an isolated guide line.
+    directions=set()
+    for _,p,q in items:
+        if abs(p-q)<1.3 or abs(p-q)>30:
+            continue
+        segment=q-p
+        t=((x-p.x)*segment.x+(y-p.y)*segment.y)/(segment.x**2+segment.y**2)
+        if -.35<=t<=1.35 and abs(x-p.x-t*segment.x)<2.4 and abs(y-p.y-t*segment.y)<2.4:
+            angle=round(math.degrees(math.atan2(segment.y,segment.x))/45)%4
+            directions.add(angle)
+    return len(directions)>=2

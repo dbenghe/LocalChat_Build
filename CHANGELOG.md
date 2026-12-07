@@ -1,3 +1,8 @@
+## 1.33.30 - Maatketens bij elektrakegels
+
+- Lees dicht bij elkaar geplaatste X-maten ook als de maattekst verspringt. Koppel elk getekend leidinguiteinde aan zijn eigen Attema-doos of uitsparingskegel. Meld een maatverschil als meerdere dwarsmaten voor hetzelfde gekoppelde symbool zijn opgegeven.
+- Herken de omgezette maatketen bij de positiecode van een elektrakegel. Controleer het aantal in het renvooi en de geprojecteerde maatstrepen en symbolen in hetzelfde aanzicht.
+
 ## 1.33.29 - Gekoppelde elektrakegel en Attema MV50
 
 - Volg voor elke elektrakegel de eigen X-maat en controleer de doorlopende leiding naar de inbouwdoos of duodoos. Gebruik de bewezen Attema-dwarsmaat bij het aangesloten uiteinde en behoud meldingen als de koppeling niet aantoonbaar is.
