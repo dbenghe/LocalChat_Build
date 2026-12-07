@@ -235,7 +235,7 @@ def _dimension_stations(lines, direction, coord, run, words, scale):
     intervals=[_position_measure(words,direction,coord,a,b,scale) for a,b in zip(points,points[1:])]
     if any(v is None for v in intervals):
         return None
-    return points
+    return points, intervals
 
 
 def gain_position_axes(page, article, words, captions, table):
@@ -280,22 +280,31 @@ def gain_position_axes(page, article, words, captions, table):
                          and _has_tick(lines,True,y,a)}
                 for anchor in anchors:
                     run=_dimension_run(spans,anchor,-1)
-                    xs=_dimension_stations(lines,True,y,run,words,scale)
+                    measured=_dimension_stations(lines,True,y,run,words,scale)
+                    if not measured:
+                        continue
+                    xs,intervals=measured
                     if xs and xs[0]<(caption.x0+caption.x1)/2<xs[-1]:
                         corners={(x,y) for x in (run[-1],
                                                 *(start for start,end in spans if abs(end-xs[0])<.13),
                                                 *(end for start,end in spans if abs(start-anchor)<.13))
                                  if x<xs[0]-.8 or x>xs[-1]+.8}
-                        horizontal.append((y,xs,corners))
+                        horizontal.append((y,xs,corners,intervals))
         if not horizontal:
             continue
-        for _,xs,_ in horizontal:
+        for _,xs,_,_ in horizontal:
             left,right=xs[0],xs[-1]
-            related=[(y,stations,corners) for y,stations,corners in horizontal
+            related=[(y,stations,corners,intervals) for y,stations,corners,intervals in horizontal
                      if abs(stations[0]-left)<.45 and abs(stations[-1]-right)<.45]
-            xvalues={round((x-left)*scale*25.4/72) for _,stations,_ in related for x in stations[1:-1]}
-            xlevels={left+value*72/(scale*25.4) for value in xvalues}
-            all_corners={point for _,_,corners in related for point in corners}
+            # Keep the printed values for reporting. Use native tick coordinates
+            # for the symbol check, including values rounded by the drafter.
+            xbyvalue=defaultdict(set)
+            for _,stations,_,intervals in related:
+                for index,x in enumerate(stations[1:-1],1):
+                    xbyvalue[sum(intervals[:index])].add(x)
+            xlabels={sum(xs)/len(xs):value for value,xs in xbyvalue.items()}
+            xlevels=set(xlabels)
+            all_corners={point for _,_,corners,_ in related for point in corners}
             vertical=[]
             for x,spans in bands[0].items():
                 if left-1<=x<=right+1:
@@ -303,20 +312,23 @@ def gain_position_axes(page, article, words, captions, table):
                 tick_points={a for a,b in spans if _has_tick(lines,False,x,a)}
                 for first in tick_points:
                     run=_dimension_run(spans,first,1)
-                    ys=_dimension_stations(lines,False,x,run,words,scale)
-                    if not ys:
+                    measured=_dimension_stations(lines,False,x,run,words,scale)
+                    if not measured:
                         continue
+                    ys,intervals=measured
                     top,bottom=ys[0],ys[-1]
-                    if not top<bottom<caption.y0 or caption.y0-bottom>page.rect.height*.20:
+                    if not top<bottom<caption.y0:
                         continue
                     if any(bottom<other["rect"].y0<caption.y0
                            and left<(other["rect"].x0+other["rect"].x1)/2<right for other in views):
                         continue
-                    if not all(_edge_coverage(outline,edge,left,right)>.55 for edge in (top,bottom)):
+                    if not all(_gain_view_edge(outline,lines,edge,left,right) for edge in (top,bottom)):
                         continue
                     attached=any(abs(x-cx)<.35 and any(min(abs(a-cy),abs(b-cy))<.35 for a,b in spans)
                                  for cx,cy in all_corners)
                     if not attached:
+                        if caption.y0-bottom>page.rect.height*.20:
+                            continue
                         labelled=any(not c["horiz"] and re.search(r"[a-z]",c["tekst"],re.I)
                                      and c["rect"].x0-6<x<c["rect"].x1+6
                                      and (abs(c["rect"].y0-bottom)<30 or abs(c["rect"].y1-top)<30)
@@ -327,20 +339,25 @@ def gain_position_axes(page, article, words, captions, table):
                                                  if a<top-4 or b>bottom+4))
                         if labelled or joins_foreign:
                             continue
-                    vertical.append((top,bottom,tuple(ys[1:-1]),attached))
+                    positions=tuple((round(y,2),sum(intervals[index:])) for index,y in enumerate(ys[1:-1],1))
+                    vertical.append((top,bottom,positions,attached))
             for top,bottom,positions,attached in vertical:
                 if attached:
-                    ylevels={round(y,2) for a,b,items,own in vertical
-                             if own and abs(a-top)<.45 and abs(b-bottom)<.45 for y in items}
+                    yvalues={pair for a,b,items,own in vertical
+                             if own and abs(a-top)<.45 and abs(b-bottom)<.45 for pair in items}
                 else:
                     # An unlabelled, separate chain must span the same view. Do not mix it with an owned chain.
                     if any(own and abs(a-top)<.45 and abs(b-bottom)<.45 for a,b,_,own in vertical):
                         continue
-                    ylevels={round(y,2) for y in positions}
+                    yvalues=set(positions)
+                ylabels=dict(yvalues)
+                if len(ylabels)!=len(yvalues):
+                    continue
+                ylevels=set(ylabels)
                 matched={(x,y) for x in xlevels for y in ylevels if _gain_center(ink,x,y)}
                 if len(matched)!=quantity or {x for x,_ in matched}!=set(xlevels) or {y for _,y in matched}!=ylevels:
                     continue
-                points=tuple(sorted((round((x-left)*scale*25.4/72),round((bottom-y)*scale*25.4/72)) for x,y in matched))
+                points=tuple(sorted((xlabels[x],ylabels[y]) for x,y in matched))
                 kind="Y" if view["tekst"].casefold().startswith("boven") else "Z"
                 possible.add((kind,points,attached))
     return next(iter(possible)) if len(possible)==1 else None
@@ -369,3 +386,16 @@ def _gain_center(items,x,y):
         if -.24<=t<=1.24 and abs(x-a.x-t*vector.x)<.7 and abs(y-a.y-t*vector.y)<.7:
             angles.add(round(math.degrees(math.atan2(vector.y,vector.x))/45)%4)
     return len(angles)>=2
+
+def _gain_view_edge(outline, thin, edge, left, right):
+    if _edge_coverage(outline, edge, left, right) > .55:
+        return True
+    # Some precast drawings use a thin outer contour backed by a bold
+    # parallel detail line a few points inside the slab. The thin line must
+    # match the full span at the dimension tick; a nearby bold line alone
+    # does not establish an element edge.
+    offset_support = {at for h,at,a,b in outline
+                      if h and .6<abs(at-edge)<=3
+                      and a<right and b>left}
+    return (_edge_coverage(thin,edge,left,right)>.94
+            and any(_edge_coverage(outline,at,left,right)>.90 for at in offset_support))

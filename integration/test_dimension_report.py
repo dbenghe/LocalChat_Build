@@ -373,3 +373,10 @@ assert _edge_coverage([(True,10,0,45),(True,10,10,50)],10,0,100)==.5
 gain_ink=[("l",pdf.Point(45,50),pdf.Point(55,50)),("l",pdf.Point(50,45),pdf.Point(50,55))]
 assert _gain_center(gain_ink,50,50) and not _gain_center(gain_ink,51,50)
 print("PASS: verspringende elementrand en gemeten kruising vallen op het symbool")
+
+from mbs_position_checks import _gain_view_edge
+
+assert _gain_view_edge([(True,12.4,0,100)],[(True,10,0,100)],10,0,100)
+assert not _gain_view_edge([(True,12.4,0,100)],[],10,0,100)
+assert not _gain_view_edge([],[(True,10,0,100)],10,0,100)
+print("PASS: dunne buitenrand vereist eigen maatspoor en ondersteuning door de contour")

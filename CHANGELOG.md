@@ -1,3 +1,7 @@
+## 1.33.32 - Omgezette maatketens met dunne elementrand
+
+- Volg een aangesloten Gain-maatketen ook op bladen waar de aanzichttitel verder van de tekening staat. Erken een dunne rand bij de maatstreep als de parallelle zware contour de rand ondersteunt. Gebruik de gedrukte deelmaten voor de opgegeven posities.
+
 ## 1.33.31 - Positiematen van Gain
 
 - Volg een Gain-maatketen om de hoek. Controleer ook een afzonderlijke onbenoemde maatketen als die op hetzelfde aanzicht, dezelfde elementranden en dezelfde ingetekende symbolen aansluit. Controleer alle posities tegen het aantal in het renvooi en behoud een waarschuwing bij twijfel.
