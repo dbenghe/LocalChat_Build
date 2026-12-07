@@ -340,3 +340,17 @@ with pdf.open() as sample:
     assert electrical_positions(page,values,[label],None,1) is None
     assert electrical_positions(page,[values[0],*values[2:]],[label],None,2) is None
 print("PASS: alle eigen ordinaten, ontbrekende waarden en selectie van de gedimensioneerde opening")
+
+from mbs_untagged_dimensions import _wire_ends
+
+with pdf.open() as sample:
+    page = sample.new_page()
+    page.draw_line((50, 100), (50, 130), color=(1, 0, 0))
+    page.draw_line((50, 130), (43, 175), color=(1, 0, 0))
+    page.draw_line((70, 100), (70, 125), color=(1, 0, 0))
+    page.draw_line((70, 135), (70, 160), color=(1, 0, 0))
+    paths = page.get_drawings()
+    assert ((50, 100), (43, 175)) in set(_wire_ends(paths))
+    assert ((70, 100), (70, 160)) not in set(_wire_ends(paths))
+    assert ((50, 100), (43, 175)) not in set(_wire_ends(paths[:1]))
+print("PASS: volg verbonden leiding; overbrug geen ontbrekend lijnstuk")

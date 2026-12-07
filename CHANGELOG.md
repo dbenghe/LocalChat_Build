@@ -1,3 +1,7 @@
+## 1.33.29 - Gekoppelde elektrakegel en Attema MV50
+
+- Volg voor elke elektrakegel de eigen X-maat en controleer de doorlopende leiding naar de inbouwdoos of duodoos. Gebruik de bewezen Attema-dwarsmaat bij het aangesloten uiteinde en behoud meldingen als de koppeling niet aantoonbaar is.
+
 ## 1.33.28 - Gedeelde dwarsmaat met één merk
 
 - Volg bij een samengestelde maatketen ook de dwarsketen die alleen bij één of enkele groepsleden is benoemd. Verwerk herhaalde merken zoals 2 x V1. Controleer per rechthoekige voorziening de eigen breedte, de gedeelde hoogte en de maatstrepen op het bijbehorende contour. Behoud afzonderlijke renvooiregels en meld onbevestigde koppelingen.

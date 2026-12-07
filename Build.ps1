@@ -201,7 +201,7 @@ if ($LASTEXITCODE) { throw 'Themed slash command palette tests failed; distribut
 if ($LASTEXITCODE) { throw 'Plain chat display/original data tests failed; distribution was not changed' }
 & "$taskJdk/bin/java.exe" '-Dlocalchat.test=true' "-Dlocalchat.home=$taskBuild/favorites-test-home" -cp "$taskClasses;$taskBuild/tests;$taskLibrary" localchat.ModelFavoritesTest
 if ($LASTEXITCODE) { throw 'Model favorite tests failed; distribution was not changed' }
-& "$taskJdk/bin/java.exe" '-Dlocalchat.test=true' "-Dlocalchat.home=$taskBuild/presentation-test-home" -cp "$taskClasses;$taskBuild/tests;$taskLibrary" localchat.ChatPresentationTest
+& "$taskJdk/bin/java.exe" @taskNativeQaOptions '-Dlocalchat.test=true' "-Dlocalchat.home=$taskBuild/presentation-test-home" -cp "$taskClasses;$taskBuild/tests;$taskLibrary" localchat.ChatPresentationTest
 if ($LASTEXITCODE) { throw 'Markdown and inline PDF presentation tests failed' }
 & "$taskJdk/bin/java.exe" @taskNativeQaOptions '-Dlocalchat.test=true' "-Dlocalchat.home=$taskBuild/navigation-test-home" -cp "$taskClasses;$taskBuild/tests;$taskLibrary" localchat.ChatNavigationTest
 if ($LASTEXITCODE) { throw 'Chat navigation/disclosure tests failed' }

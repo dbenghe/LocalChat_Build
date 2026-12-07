@@ -380,6 +380,29 @@ def apply(root):
                 continue""")
         compile(edits[extra], str(extra), "exec")
 
+
+    if (extra.is_file() and (root / "mbs_untagged_dimensions.py").is_file()
+            and "from mbs_untagged_dimensions import linked_electrical_cones"
+            not in edits.get(extra, extra.read_text(encoding="utf-8-sig"))):
+        change(extra, '            from mbs_untagged_dimensions import electrical_ordinate, electrical_positions',
+               """            from mbs_untagged_dimensions import electrical_ordinate, electrical_positions
+            from mbs_untagged_dimensions import linked_electrical_cones
+            koppeling = linked_electrical_cones(page, woorden, tekstregels(page), tabelgebied, s["regel"], regels)
+            if koppeling:
+                doos, verbindingen = koppeling
+                xwaarden = ", ".join(str(x) for x, _, _, _ in verbindingen)
+                zwaarden = ", ".join(str(z) for _, z, _, _ in verbindingen)
+                s["assen"] = {
+                    "vooraanzicht|H": f"X op eigen maatketen ({xwaarden} mm)",
+                    "vooraanzicht|V": f"Z aan het aangesloten uiteinde ({zwaarden} mm, via {doos})",
+                }
+                s["verdict"] = "OK"
+                s["note"] = (f"X = {xwaarden} mm op de eigen maatketen. "
+                             f"Z = {zwaarden} mm bij {doos}, gevolgd via een doorlopende leiding "
+                             "voor elk exemplaar in hetzelfde aanzicht.")
+                continue""")
+        compile(edits[extra], str(extra), "exec")
+
     checker = root / "mbs_pdf_checker_pdfcontrol.py"
     if checker.is_file() and "from mbs_dimension_report import pdf_measurements" not in checker.read_text(encoding="utf-8-sig"):
         change(checker, "    if vroege_bevindingen:\n", """    if extra is not None:

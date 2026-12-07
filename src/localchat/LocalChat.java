@@ -1528,7 +1528,7 @@ public final class LocalChat extends JFrame {
             if(action==5)showPdfPreview(source);
             else if(action==0)Desktop.getDesktop().open(source.toFile());
             else if(action==1)openFolder(source.getParent());
-            else if(action==3){java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new FileClipboard(source),null);setStatus("Fisier copiat: {0}",false,source);}
+            else if(action==3){reportClipboard.get().setContents(new FileClipboard(source),null);setStatus("Fisier copiat: {0}",false,source);}
             else if(action==4){java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(source.toString()),null);setStatus("Cale copiata: {0}",false,source);}
             else {
                 JFileChooser chooser=new JFileChooser();chooser.setSelectedFile(source.toFile());chooser.setDialogTitle(t("Salveaza o copie…"));
@@ -2613,12 +2613,15 @@ public final class LocalChat extends JFrame {
         try{if(href.startsWith("https://")||href.startsWith("http://"))Desktop.getDesktop().browse(java.net.URI.create(href));else reportAction(Path.of(href),href.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")?5:0);}
         catch(IOException|RuntimeException error){setStatus("Nu pot deschide {0}: {1}",true,href,describe(error));}
     }
+    private java.util.function.Supplier<java.awt.datatransfer.Clipboard> reportClipboard =
+        () -> java.awt.Toolkit.getDefaultToolkit().getSystemClipboard();
+
     private void copyResponse(){
         String text="";
         if(current!=null)text=current.stepText.toString();
         if(text.isBlank())for(int i=history.size()-1;i>=0;i--)if("assistant".equals(history.get(i).role)&&!history.get(i).content.isBlank()){text=history.get(i).content;break;}
         text=ReasoningDisplay.answer(text);
-        if(!text.isBlank())java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(text),null);
+        if(!text.isBlank())reportClipboard.get().setContents(new java.awt.datatransfer.StringSelection(text),null);
     }
     private void appendMarkdown(String text){appendMarkdown(text,responseLanguage(),false);}
     private void appendMarkdown(String text,String language){appendMarkdown(text,language,true);}

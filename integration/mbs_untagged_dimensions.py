@@ -366,3 +366,171 @@ def electrical_positions(page, words, labels, table, quantity):
                        for x,value in zip(chain,values)):
                     results.add((values[1:-1],end))
     return next(iter(results)) if len(results)==1 else None
+
+
+_MV50_BOX = re.compile(r'\battema\s+mv(?:d)?\s*[/.-]?\s*50\s+(?:inbouwdoos|duo[\s-]*doos)\s*[Øø⌀]\s*19\b', re.I)
+
+
+def _chains(lines, words, table, caption, frame=None):
+    horizontal = caption["horiz"]
+    rect = caption["rect"]
+    low, high = (rect.x0, rect.x1) if horizontal else (rect.y0, rect.y1)
+    near, far = (rect.y0, rect.y1) if horizontal else (rect.x0, rect.x1)
+    bands = defaultdict(set)
+    for h, coord, start, end in lines:
+        if h == horizontal and near - 5 <= coord <= far + 5:
+            bands[coord].add((start, end))
+    for coord, spans in bands.items():
+        edges = sorted(spans)
+        for start, end in edges:
+            if not (low - 6 <= start <= high + 6 or low - 6 <= end <= high + 6):
+                continue
+            chain_left = start
+            chain_right = end
+            for a, b in reversed(edges):
+                if a < chain_left - .5 and abs(b - chain_left) <= .65:
+                    chain_left = a
+            for a, b in edges:
+                if b > chain_right + .5 and abs(a - chain_right) <= .65:
+                    chain_right = b
+            ends = sorted({v for ab in spans for v in ab
+                           if chain_left <= v <= chain_right and _has_tick(lines, horizontal, coord, v)})
+            if len(ends) < 3:
+                continue
+            if frame is not None and horizontal:
+                origin, limit, scale = frame
+                if abs(ends[0]-origin) <= 1 and ends[-1] <= limit+1 and ends[-1]-origin>20:
+                    values = []
+                    for x in ends[1:]:
+                        value = round((x-origin)/scale)
+                        if x >= limit-1 or not 0 < value:
+                            continue
+                        for word in words:
+                            r = word["rect"]
+                            if (not word["horiz"] and (table is None or not table.intersects(r))
+                                    and min(abs(x-r.x0),abs(x-r.x1))<=2.4
+                                    and min(abs(coord-r.y0),abs(coord-r.y1))<=10
+                                    and any(abs(int(n)-value)<=1 for n in re.findall(r"\b\d{1,5}\b", word["tekst"]))):
+                                n=min((int(n) for n in re.findall(r"\b\d{1,5}\b",word["tekst"])),
+                                      key=lambda n:abs(n-value))
+                                values.append((x,n))
+                                break
+                    if values:
+                        yield origin,limit,scale,tuple(values)
+            readings = [_ordinates(words, horizontal, coord, x, table) for x in ends]
+            for side in (-1, 1):
+                ticks = [(x, r[side][0]) for x, r in zip(ends, readings) if side in r]
+                if len(ticks) < 3 or (ticks[0][0], ticks[-1][0]) != (ends[0], ends[-1]):
+                    continue
+                if not horizontal:
+                    ticks.reverse()
+                first, last = ticks[0], ticks[-1]
+                if first[1] or last[1] < 200:
+                    continue
+                scale = (last[0] - first[0]) / last[1]
+                valid = tuple((x,n) for x,n in ticks[1:-1]
+                              if n > 0 and n < last[1] and abs(x - first[0] - n*scale) <= 1.1)
+                if valid:
+                    yield first[0], last[0], scale, valid
+
+
+def _wire_ends(drawings):
+    """Recognize continuous wire paths among native vector segments."""
+    neighbors = defaultdict(set)
+    for path in drawings:
+        color = path['color']
+        if not color or color[0] < .8 or max(color[1:]) > .3 or path.get('dashes') not in ('[] 0', None):
+            continue
+        for item in path['items']:
+            if item[0] != 'l' or abs(item[2] - item[1]) < 4:
+                continue
+            a, b = [tuple(round(v, 1) for v in point) for point in item[1:]]
+            neighbors[a].add(b)
+            neighbors[b].add(a)
+    pending = set(neighbors)
+    while pending:
+        stack = [pending.pop()]
+        component = []
+        while stack:
+            a = stack.pop()
+            component.append(a)
+            for b in neighbors[a] & pending:
+                pending.remove(b)
+                stack.append(b)
+        ends = [a for a in component if len(neighbors[a]) == 1]
+        if len(ends) == 2 and max(a[1] for a in ends) - min(a[1] for a in ends) > 10:
+            yield tuple(sorted(ends, key=lambda a:a[1]))
+
+
+def linked_electrical_cones(page, words, captions, table, article, rows):
+    """Match every cone to an MV50 position through its own continuous wire."""
+    quantity = article.get("aantal_n")
+    if not isinstance(quantity, int) or quantity < 1:
+        return None
+    drawing_labels = [c for c in captions if table is None or not table.intersects(c["rect"])]
+    cone_labels = [c for c in drawing_labels if c["horiz"] and re.search(r'\belektrakegel\b',c["tekst"],re.I)]
+    boxes = [r for r in rows if _MV50_BOX.search(r['omschrijving'])]
+    if not cone_labels or not boxes:
+        return None
+    drawings = page.get_drawings()
+    lines,_ = _solid_axes(drawings)
+    wires = tuple(_wire_ends(drawings))
+    partners = defaultdict(list)
+    for box in boxes:
+        label = _MV50_BOX.search(box['omschrijving']).group()
+        canonical = re.sub(r"[\s/.-]", "", label.casefold())
+        partners[canonical].extend(c for c in drawing_labels
+                                   if (m := _MV50_BOX.search(c['tekst']))
+                                   and re.sub(r"[\s/.-]", "", m.group().casefold()) == canonical)
+    axes = {}
+    for family, captions in partners.items():
+        horizontal = [caption for caption in captions if caption['horiz']]
+        vertical = {chain for caption in captions if not caption['horiz']
+                    for chain in _chains(lines, words, table, caption)}
+        frames = {chain[:3] for caption in horizontal for chain in _chains(lines, words, table, caption)}
+        if frames and vertical:
+            axes[family] = horizontal,vertical,frames
+    frames = {frame for _,_,items in axes.values() for frame in items}
+    evidence = set()
+    for left,right,scale in frames:
+        ends = defaultdict(set)
+        for family,(labels,vertical,partner_frames) in axes.items():
+            label = _MV50_BOX.search(labels[0]['tekst']).group()
+            if not any(abs(x-left)<1 and abs(y-right)<1 for x,y,_ in partner_frames):
+                continue
+            xs = {x for caption in labels for _,_,_,ticks in _chains(lines,words,table,caption,(left,right,scale))
+                  for x,_ in ticks}
+            for bottom,top,yscale,levels in vertical:
+                if not math.isclose(scale, abs(yscale), rel_tol=.025):
+                    continue
+                for a,b in wires:
+                    for p,q in ((a,b),(b,a)):
+                        if (not left < p[0] < right or min(abs(p[1]-top),abs(p[1]-bottom))>2.1
+                                or not left < q[0] < right or not top < q[1] < bottom
+                                or not any(abs(q[0]-axis)<=1.3 for axis in xs)):
+                            continue
+                        for y,z in levels:
+                            if abs(q[1]-y)<=3.6:
+                                ends[(p,q)].add((label,z))
+        if not ends:
+            continue
+        stations = {pair for caption in cone_labels
+                    for a,b,_,ticks in _chains(lines,words,table,caption,(left,right,scale))
+                    if abs(a-left)<1 and abs(b-right)<1 for pair in ticks}
+        matches = []
+        labels = set()
+        for p,q in sorted(ends):
+            candidates = [(abs(p[0]-x),value) for x,value in stations if abs(p[0]-x)<=.95]
+            if not candidates:
+                continue
+            station = min(candidates)[1]
+            named = ends[(p,q)]
+            z = sorted({value for _,value in named})
+            if len(z)>1:
+                break
+            matches.append((station,z[0],p,q))
+            labels.update(name for name,_ in named)
+        else:
+            if len(matches)==quantity and len({q for _,_,_,q in matches})==quantity:
+                evidence.add((" / ".join(sorted(labels)),tuple(matches)))
+    return next(iter(evidence)) if len(evidence)==1 else None
