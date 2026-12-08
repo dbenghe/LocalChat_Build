@@ -1,3 +1,7 @@
+## 1.33.40 — Productierapport veilig opslaan
+
+- Maak de uitvoermap aan wanneer het productierapport gereed is. Bewaar het PDF-bestand via een tijdelijk bestand in dezelfde map en herstel een verdwenen uitvoermap met één nieuwe poging.
+
 ## 1.33.39 — Detailstatus en maatketens
 
 - Herstel de functie die maatbijschriften van detailaanzichten onderscheidt.

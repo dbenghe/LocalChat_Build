@@ -448,3 +448,26 @@ assert not dimension_reference_caption(None,caption,caption_words+[
     {"rect":pdf.Rect(116,117,146,127),"horiz":True,"tekst":"1:30"},
 ],lambda *_:[1,2])
 print("PASS: maatbijschrift wordt geen apart detailaanzicht")
+
+
+from tempfile import NamedTemporaryFile
+from unittest.mock import patch
+
+with tempfile.TemporaryDirectory() as work:
+    target = Path(work) / "checked" / "productierapporten" / "nieuw" / "Productiecontrolerapport.pdf"
+    attempts = 0
+
+    def temporary_after_cleanup(*args, **kwargs):
+        global attempts
+        attempts += 1
+        if attempts == 1:
+            target.parent.rmdir()  # A cleanup races the first write.
+        return NamedTemporaryFile(*args, **kwargs)
+
+    with patch.object(report, "NamedTemporaryFile", temporary_after_cleanup):
+        info = report.generate([{"bestand": "V.pdf"}], target)
+    assert attempts == 2 and info["pad"] == str(target)
+    assert list(target.parent.iterdir()) == [target]
+    with pdf.open(target) as saved:
+        assert len(saved) == 1 and "Gecontroleerde tekeningen: 1" in saved[0].get_text()
+print("PASS: uitvoermap kan ontbreken of tussen aanmaken en opslaan verdwijnen")

@@ -533,6 +533,13 @@ def apply(root):
             change(root / "webapp/vendor/pdfcontrol-i18n.js", anchor,
                    '    ["Uitgebreid rapport PDF_NOU", "Raport detaliat din PDF_NOU", "Informe detallado de PDF_NOU", "Szczegółowy raport z PDF_NOU", "Detailed report from PDF_NOU", "PDF_NOU ayrıntılı raporu"],\n' + anchor)
             compile(edits[web], str(web), "exec")
+        current = edits.get(web, web.read_text(encoding="utf-8-sig"))
+        if "                                target.mkdir(parents=True, exist_ok=True)" not in current:
+            change(web, "                target.mkdir(parents=True)\n", "")
+            change(web, "                            if soort == \"productie_invoer_uitgebreid\":\n",
+                   "                            if soort == \"productie_invoer_uitgebreid\":\n"
+                   "                                target.mkdir(parents=True, exist_ok=True)\n")
+            compile(edits[web], str(web), "exec")
         for path, text in edits.items():
             path.write_bytes(text.encode("utf-8"))
         return

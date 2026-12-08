@@ -5,7 +5,8 @@ import json
 import math
 from pathlib import Path
 import re
-import uuid
+from tempfile import NamedTemporaryFile
+from types import SimpleNamespace
 
 import fitz
 import mbs_report_layout as layout
@@ -356,11 +357,27 @@ def generate(drawings, output, archived=False):
                     gecontroleerd=len(drawings), bevestigde_bevindingen=findings)
         if not len(report):
             return info
-        temporary = output.with_name(f".{output.stem}-{uuid.uuid4().hex}.pdf")
-        try:
-            report.set_metadata({"title": "PDFCONTROL - Maatvoering"})
-            report.save(temporary, garbage=3, deflate=True)
-            temporary.replace(output)
-        finally:
-            temporary.unlink(missing_ok=True)
+        report.set_metadata({"title": "PDFCONTROL - Maatvoering"})
+        # The results folder can be cleaned while the drawings are being
+        # checked. Create the destination only when the PDF is ready to save.
+        for attempt in range(2):
+            temporary = None
+            try:
+                output.parent.mkdir(parents=True, exist_ok=True)
+                with NamedTemporaryFile(dir=output.parent, prefix=f".{output.stem}-",
+                                        suffix=".pdf", delete=False) as stream:
+                    temporary = Path(stream.name)
+                    # PyMuPDF reopens named handles on Windows. Pass only
+                    # the stream operations so it writes to the held file.
+                    sink = SimpleNamespace(write=stream.write, seek=stream.seek,
+                                           tell=stream.tell, truncate=stream.truncate)
+                    report.save(sink, garbage=3, deflate=True)
+                temporary.replace(output)
+                break
+            except FileNotFoundError:
+                if attempt:
+                    raise
+            finally:
+                if temporary is not None:
+                    temporary.unlink(missing_ok=True)
         return dict(info, pad=str(output))
