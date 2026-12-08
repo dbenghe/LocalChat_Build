@@ -1,3 +1,9 @@
+## 1.33.33
+
+- Confirmă poziția Attema din lanțul cotat și simbolul comun, inclusiv pe planșele cu text vectorial citit prin OCR.
+- Verifică poziția Gain prin proiecțiile corespunzătoare din vederea frontală și laterală, cu aceeași bază.
+- Mută ștampila de dată identificată din desen în antetul rapoartelor.
+
 ## 1.33.32 - Omgezette maatketens met dunne elementrand
 
 - Volg een aangesloten Gain-maatketen ook op bladen waar de aanzichttitel verder van de tekening staat. Erken een dunne rand bij de maatstreep als de parallelle zware contour de rand ondersteunt. Gebruik de gedrukte deelmaten voor de opgegeven posities.

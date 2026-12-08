@@ -28,6 +28,40 @@ class LayoutTests(unittest.TestCase):
                         for rect in meta['caption_rects']:self.assertFalse(area.intersects(pdf.Rect(rect)))
                         self.assertGreater(len(p.get_drawings()),0);self.assertEqual(p.rect,src[0].rect)
                     self.assertEqual(path.read_bytes(),before)
+    def test_known_export_date_moves_without_touching_source_or_drawing_date(self):
+        path=self.root/'stamped.pdf'
+        make(path,rotation=90)
+        with pdf.open(path) as source,pdf.open() as out:
+            page=source[0]
+            page.insert_text((230,85),'16-05-2026')
+            stream=page.get_contents()[-1]
+            overlay=b"""q
+1 0.92157 0.23137 rg
+/Gs1 gs
+17.86 769.64 120 39.97 re
+f
+Q
+q
+BT
+/F1 20 Tf
+22.86 783.49 Td
+0 0.32157 0.8 rg
+/Gs2 gs
+(01-12-2026)Tj
+ET
+Q
+"""
+            source.update_stream(stream,source.xref_stream(stream)+overlay)
+            original=source.xref_stream(stream)
+            report=layout.append_sheet(out,source,0)
+            self.assertEqual(source.xref_stream(stream),original)
+            stamp=report.search_for('01-12-2026')
+            self.assertEqual(len(stamp),1)
+            self.assertLess(stamp[0].y1,31)
+            self.assertEqual(len(report.search_for('16-05-2026')),1)
+            self.assertGreater(report.search_for('16-05-2026')[0].y0,31)
+            self.assertIn('RENVOOI ARTICLE-X',report.get_text())
+
     def test_source_annotations_remain_visible(self):
         path=self.root/'annotated.pdf';make(path)
         with pdf.open(path) as d:

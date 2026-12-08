@@ -90,3 +90,7 @@ Lees verspringende maattekst van dicht naast elkaar liggende elektrakegels door 
 Volg bij Gain het doorlopende maatspoor vanaf de eigen positiecode, ook langs de linker- of rechterzijde van het aanzicht. Controleer een losstaande maatketen alleen als die dezelfde elementranden, schaal en ingetekende Gain-posities bevestigt en niet aan een andere aanduiding is gekoppeld. Gebruik het aantal in het renvooi en controleer elke berekende kruising tegen de getekende positie.
 
 Bij een fysiek doorlopende Gain-maatketen mag een grote afstand tot de eerstvolgende aanzichttitel de koppeling niet uitsluiten. Controleer dat de dunne buitenrand exact aansluit bij de maatstrepen en door een nabije zware contour wordt ondersteund. Gebruik de som van gedrukte deelmaten voor de opgegeven ordinaten en gebruik de PDF-coördinaten alleen om de symbolen te koppelen.
+
+### Gekoppelde voor- en zijaanzichten
+
+Gebruik een gedrukte maat uit een ander aanzicht alleen bij gelijke schaal, een gemeenschappelijke onderrand en overeenkomende profieleinden voor alle betrokken stuks. Een rode Attema-markering kan een maatketen verbinden met de omschrijving in het renvooi; een maat in de artikelnaam telt niet als plaatsmaat. De herkenbare datumstempel van de PDF-export staat in de rapportkop, buiten de tekening.

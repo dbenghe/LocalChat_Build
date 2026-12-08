@@ -93,11 +93,32 @@ def _line(page,box,value,size=8,color=(.15,.18,.21)):
         value=value[:-3]+'...' if len(value)>3 else '...'
     page.insert_text((box.x0,box.y1-3),value,fontsize=size,fontname='helv',color=color)
 
-def place_source(page,source,number,area):
+_EXPORT_DATE_OVERLAY = re.compile(rb'q\s+1 0\.92157 0\.23137 rg\s+/Gs1 gs\s+[-\d.]+ [-\d.]+ 120 39\.97 re\s+f\s+Q\s+q\s+BT\s+/F\d+ 20 Tf\s+[-\d.]+ [-\d.]+ Td\s+0 0\.32157 0\.8 rg\s+/Gs2 gs\s+\((\d{2}-\d{2}-\d{4})\)\s*Tj\s+ET\s+Q')
+
+
+def move_export_date(page):
+    """Remove only the separately painted, recognized blue/yellow batch date."""
+    document = page.parent
+    matches = []
+    for xref in page.get_contents():
+        stream = document.xref_stream(xref)
+        matches.extend((xref, stream, match) for match in _EXPORT_DATE_OVERLAY.finditer(stream))
+    if len(matches) != 1:
+        return None
+    xref, stream, match = matches[0]
+    document.update_stream(xref, stream[:match.start()] + stream[match.end():])
+    return match[1].decode("ascii")
+
+
+def place_source(page,source,number,area,export_dates=None):
     """Copy the entire visible source sheet; never crop a title block, renvooi or drawing view."""
     original=source[number];visible=original.rect;target=_fit(pdf.Rect(area),visible)
     with pdf.open() as copy:
         copy.insert_pdf(source,from_page=number,to_page=number)
+        if export_dates is not None:
+            date = move_export_date(copy[0])
+            if date:
+                export_dates.append(date)
         if hasattr(copy,'bake'):copy.bake()
         if copy[0].rotation:
             if not hasattr(copy[0],'remove_rotation'):raise RuntimeError('PDF runtime cannot preserve rotated source content')
@@ -292,18 +313,22 @@ def collect_finding(page,finding):
         item=dict(entry,color=ink,bbox=list(pdf.Rect(region)) if region is not None else None,table=table)
         if item not in marks:marks.append(item)
 
-def append_sheet(doc,source,number,title='',status='',notes=(),marks=(),source_page=None):
+def append_sheet(doc,source,number,title='',status='',notes=(),marks=(),source_page=None,export_date=None):
     original=source[number];visible=original.rect
     source_page=number+1 if source_page is None else source_page
     page=doc.new_page(width=visible.width,height=visible.height)
     if visible.width<100 or visible.height<100:raise ValueError('Source sheet is too small for a readable report')
     area=pdf.Rect(4,31,visible.width-4,visible.height-15)
-    target=place_source(page,source,number,area)
+    export_dates = [export_date] if export_date else []
+    target=place_source(page,source,number,area,export_dates)
+    if export_dates:
+        _line(page,pdf.Rect(visible.width-140,16,visible.width-9,29),
+              'Datum: '+export_dates[0],6.8)
     _line(page,pdf.Rect(9,2,visible.width-130,15),title or 'Bronpagina '+str(number+1),8.5)
     ink=(.75,0,0) if status in ('FOUT','NIET_OK','NIET OK') else (.65,.34,0) if status in ('CONTROLEREN','ONBEVESTIGD') else (.15,.4,.25) if status=='OK' else (.35,.38,.4)
     _line(page,pdf.Rect(visible.width-125,2,visible.width-9,15),status,7.2,ink)
     note=notes[0] if len(notes)==1 else str(len(notes))+' bevindingen; volledige toelichting in het bevindingenrapport.' if notes else 'Volledige oorspronkelijke tekening; artikelrenvooi en titel-/merkgegevens behouden.'
-    _line(page,pdf.Rect(9,16,visible.width-9,29),note,7.5,(.4,.3,.15))
+    _line(page,pdf.Rect(9,16,visible.width-(145 if export_dates else 9),29),note,7.5,(.4,.3,.15))
     _line(page,pdf.Rect(9,visible.height-12,visible.width-9,visible.height-1),'Bronpagina '+str(source_page)+' | Volledig bronblad | X/Y volgens tekening | Opmaak wijzigt geen technisch oordeel.',6.8)
     scale=target.width/visible.width
     tables=_article_tables(original) if any(m.get('bbox') is not None and m.get('table') is not False for m in marks) else []
@@ -326,7 +351,7 @@ def append_sheet(doc,source,number,title='',status='',notes=(),marks=(),source_p
 def frame_checked_document(document,page,title,status,findings,source_page=1):
     marks=list(getattr(page,'_mbs_report_marks',[]));notes=[str(getattr(f,'tekst','') or getattr(f,'korte_tekst','') or getattr(f,'code','')) for f in findings]
     result=pdf.open()
-    try:append_sheet(result,document,0,title,status,notes,marks,source_page)
+    try:append_sheet(result,document,0,title,status,notes,marks,source_page, getattr(page,"_mbs_export_date",None))
     except Exception:result.close();raise
     document.close();return result
 
