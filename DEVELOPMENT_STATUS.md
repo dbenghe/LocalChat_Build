@@ -1,3 +1,7 @@
+## 1.33.37 — Maatregister in de taakkopie
+
+De LocalChat-worker kopieert het lokale register met bevestigde ontbrekende maten en neemt de SHA-256 op in de taakmanifestatie. De regressietest doorloopt de echte MCP-route met een bevestigd bronblad en een gewijzigde tekening. Het register blijft lokaal.
+
 ## 1.33.36 — Maatmeldingen op het bronblad
 
 De productierapporten tekenen een korte maatregel en een dun kader in de gewone PDF-inhoud. Is er geen vrije ruimte, dan verwijst een klein nummer naar de maatregel in de rechtermarge op hetzelfde blad. Een lokaal register met visueel bevestigde maatbevindingen is aan een vingerafdruk van de oorspronkelijke bladinhoud gebonden. Dit bewijs vormt geen algemene herkenningsregel voor andere tekeningen of revisies.

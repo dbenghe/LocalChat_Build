@@ -503,6 +503,53 @@ class Workflows(unittest.TestCase):
             self.assertTrue(all('Uitvoering gedeeltelijk' in page.get_text() for page in report))
         self.assertEqual(digest(source), before)
 
+
+    def test_30_confirmed_dimension_registry_is_snapshotted_and_printed(self):
+        package = OUT / 'dimension-package'
+        package.mkdir(exist_ok=True)
+        for source in PACKAGE.iterdir():
+            if source.is_file() and source.suffix in {'.py', '.json'}:
+                shutil.copy2(source, package / source.name)
+        shutil.copytree(PACKAGE / 'runtime/ocr-windows-x64',
+                        package / 'runtime/ocr-windows-x64', dirs_exist_ok=True)
+        source = PROJECT / 'confirmed-dimension.pdf'
+        revised = PROJECT / 'revised-dimension.pdf'
+        pdf(source, ['Projectnummer: 123456\nVormtekening\nWA210_V\nDefinitief'])
+        pdf(revised, ['Projectnummer: 123456\nVormtekening\nWA211_V\nDefinitief\n321 mm'])
+        sys.path.insert(0, str(PACKAGE))
+        try:
+            from mbs_dimension_report import reviewed_sheet_key
+            with pymupdf.open(source) as doc:
+                key = reviewed_sheet_key(doc[0])
+        finally:
+            sys.path.pop(0)
+        registry = package / 'data_lokaal/bevestigde_maatvoering.json'
+        registry.parent.mkdir(exist_ok=True)
+        text = 'X-maat 321 mm ontbreekt vanaf de rechterrand.'
+        registry.write_text(json.dumps({'schema': 1, 'bladen': {key: [
+            {'artikel': 'S1', 'tekst': text, 'bbox': [90, 165, 121, 185]},
+        ]}}), encoding='utf-8')
+        original_digests = [digest(source), digest(revised), digest(registry)]
+        client = Client(package)
+        try:
+            record = client.wait(client.start('pdfcontrol_start_check',
+                files=[source.name, revised.name], report_type='production'))
+        finally:
+            client.close()
+        self.assertTrue(record['delivery_verified'])
+        self.assertEqual(record['report_info']['gecontroleerd'], 2)
+        self.assertEqual(record['report_info']['bevestigde_bevindingen'], 1)
+        snapshot = Path(record['run_folder']) / 'engine/data_lokaal/bevestigde_maatvoering.json'
+        self.assertEqual(digest(snapshot), original_digests[2])
+        manifest = json.loads((Path(record['run_folder']) / 'ENGINE.json').read_text(encoding='utf-8'))
+        self.assertEqual(manifest['data_lokaal/bevestigde_maatvoering.json'], original_digests[2])
+        with pymupdf.open(record['report']) as report:
+            self.assertEqual(len(report), 1)
+            self.assertIn('X-maat 321 mm ontbreekt', report[0].get_text())
+            self.assertFalse(list(report[0].annots() or ()))
+        self.assertEqual([digest(source), digest(revised), digest(registry)], original_digests)
+
+
 if __name__=='__main__':
     result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Workflows))
     raise SystemExit(0 if result.wasSuccessful() else 1)

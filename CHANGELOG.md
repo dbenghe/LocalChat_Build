@@ -1,3 +1,7 @@
+## 1.33.37 — Bevestigde maten in LocalChat-taken
+
+- Neem het lokale maatregister op in de geverifieerde PDFCONTROL-taakkopie, zodat de productiecontrole de bevestigde maten op de tekening afdrukt.
+
 ## 1.33.36 — Zichtbare maatmeldingen
 
 - Toon bevestigde ontbrekende maten als korte, afdrukbare rode aanduidingen bij het onderdeel. Gebruik witruimte en behoud het volledige bronblad, renvooi en cartouche.
