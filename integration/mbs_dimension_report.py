@@ -1,4 +1,7 @@
 from collections import Counter
+from functools import lru_cache
+import hashlib
+import json
 import math
 from pathlib import Path
 import re
@@ -10,7 +13,7 @@ import mbs_report_layout as layout
 
 MISSING = frozenset({
     "MAAT_ONTBREEKT", "MAATVAK_ZONDER_MAAT", "MAAT_GAINE_LENGTE",
-    "MAATKETEN_ONTBREEKT", "SPARING_ZONDER_MAAT",
+    "MAATKETEN_ONTBREEKT", "SPARING_ZONDER_MAAT", "MAAT_ONTBREEKT_NAGEZIEN",
 })
 ELECTRIC_OPENING = re.compile(r"\b(sparing(?:sblok)?|uitsparing|inkassing)\b", re.I)
 ELECTRIC_APPLICATION = re.compile(r"\b(?:elektra|elektrisch(?:e)?|elektro)\b", re.I)
@@ -18,6 +21,172 @@ OPENING_SIZE = re.compile(r"\d+(?:[.,]\d+)?\s*[x×*]\s*\d+(?:[.,]\d+)?", re.I)
 REPORT_DATE = re.compile(r"Datum: (\d{2}-\d{2}-\d{4})")
 SOURCE_STREAM = re.compile(rb"\s*q\s+/fzFrm0\s+Do\s+Q\s*")
 RED = (.80, .06, .12)
+
+
+REVIEW_FILE = Path(__file__).resolve().parent / "data_lokaal" / "bevestigde_maatvoering.json"
+REVIEW_CODE = "MAAT_ONTBREEKT_NAGEZIEN"
+VISIBLE_MEASURE = re.compile(r"^(?:(?:X|Y|Z)-maat|Totaalmaat) (?:[0-9]+(?:[.,][0-9]+)? mm) ontbreekt\b")
+
+
+def reviewed_sheet_key(page):
+    """Match the original sheet content, even after extracting it from a bundle."""
+    from mbs_ifc_reference import fingerprint
+
+    visual = getattr(page, "_mbs_reference_source_fingerprint", None) or fingerprint(page)
+    digest = hashlib.sha256(page.read_contents())
+    digest.update(visual.encode("ascii"))
+    digest.update(repr((tuple(page.cropbox), page.rotation)).encode("ascii"))
+    return digest.hexdigest()
+
+
+@lru_cache(maxsize=4)
+def _load_review_file(path, modified, size):
+    with path.open(encoding="utf-8") as file:
+        data = json.load(file)
+    if not isinstance(data, dict) or data.get("schema") != 1 or not isinstance(data.get("bladen"), dict):
+        raise ValueError("Ongeldig register bevestigde maatvoering")
+    return data["bladen"]
+
+
+def reviewed_dimensions(page, finding, registry=None):
+    """Apply local, visually verified evidence only to the same unannotated revision."""
+    registry = REVIEW_FILE if registry is None else Path(registry)
+    try:
+        version = registry.stat()
+    except FileNotFoundError:
+        return []
+    if not 0 < version.st_size <= 2_000_000:
+        raise ValueError("Register bevestigde maatvoering heeft een ongeldige grootte")
+    if page.first_annot is not None or page.first_widget is not None or page.first_link is not None:
+        return []
+    rows = _load_review_file(registry, version.st_mtime_ns, version.st_size).get(reviewed_sheet_key(page), [])
+    if not isinstance(rows, list) or len(rows) > 100:
+        raise ValueError("Ongeldige bevindingen in register bevestigde maatvoering")
+    bounds = page.rect * page.derotation_matrix
+    result = []
+    for row in rows:
+        article, message, coords = row["artikel"], row["tekst"], row["bbox"]
+        if (not isinstance(article, str) or not 1 <= len(article) <= 100
+                or not isinstance(message, str) or len(message) > 500 or not VISIBLE_MEASURE.match(message)
+                or not isinstance(coords, list) or len(coords) != 4
+                or not all(type(v) in (float, int) and math.isfinite(v) for v in coords)):
+            raise ValueError("Ongeldige maat in lokaal register")
+        rect = fitz.Rect(coords)
+        if rect.is_empty or not bounds.contains(rect):
+            raise ValueError("Maatlocatie valt buiten het bronblad")
+        result.append(finding(REVIEW_CODE, "FOUT", article, message, rect, "visueel bronbewijs"))
+    return result
+
+
+def _finding_key(code, article, message):
+    return code, article, message
+
+
+def _label_text(article, message):
+    value = VISIBLE_MEASURE.match(message)
+    if value:
+        ref, _, _ = article.partition(" / ")
+        return f"{ref}: {value[0]}"
+    return f"{article}: maat ontbreekt"
+
+
+def _place_labels(page, boxes, record_keys):
+    """Paint the red callout in the printable PDF layer, with an appendix fallback."""
+    if not record_keys:
+        return set()
+    background = layout.label_background(page)
+    placed = []
+    labels = set()
+    pending = {}
+    regions = [rect for rect, _ in boxes]
+    size = min(16, max(9, page.rect.width / 100))
+    for coords in sorted(set(tuple(region) for region in regions)):
+        page.draw_rect(fitz.Rect(coords), color=RED, width=0.85, stroke_opacity=.82)
+    for rect, key in boxes:
+        if key in labels:
+            continue
+        _, article, message = key
+        value = _label_text(article, message)
+        width = fitz.get_text_length(value, fontname="hebo", fontsize=size) + 6
+        height = size * 1.42
+        box = None
+        for distance in (4, 10, 20, 35, 55, 85, 125):
+            positions = [
+                (rect.x1+distance, (rect.y0+rect.y1-height)/2),
+                (rect.x0-distance-width, (rect.y0+rect.y1-height)/2),
+                (rect.x0, rect.y0-distance-height),
+                (rect.x0, rect.y1+distance),
+                (rect.x1-width, rect.y0-distance-height),
+                (rect.x1-width, rect.y1+distance),
+            ]
+            for x, y in positions:
+                candidate = fitz.Rect(x, y, x + width, y + height)
+                if (fitz.Rect(8, 29, page.rect.width-8, page.rect.height-15).contains(candidate)
+                        and not any(candidate.intersects(other) for other in (*placed, *regions))
+                        and layout._blank(background, candidate)):
+                    box = candidate
+                    break
+            if box is not None:
+                break
+        if box is None:
+            pending.setdefault(key, (rect, value))
+            continue
+        placed.append(box)
+        labels.add(key)
+        page.insert_text((box.x0+3, box.y1-3), value, fontname="hebo", fontsize=size, color=RED)
+        mid = (box.tl + box.br) / 2
+        end = fitz.Point(min(max(mid.x, rect.x0), rect.x1), min(max(mid.y, rect.y0), rect.y1))
+        start = fitz.Point(min(max(end.x, box.x0), box.x1), min(max(end.y, box.y0), box.y1))
+        page.draw_line(start, end, color=RED, width=.65, stroke_opacity=.60)
+    pending = [(key, rect, value) for key, (rect, value) in pending.items() if key not in labels]
+    if pending:
+        original = page.rect
+        spacing = size * 2.25
+        capacity = max(0, int((original.height - 70) // spacing))
+        visible = pending[:capacity]
+        if visible:
+            panel_width = max(fitz.get_text_length(value, fontname="hebo", fontsize=size)
+                              for _, _, value in visible) + 60
+            page.set_mediabox(fitz.Rect(0, 0, original.width + panel_width, original.height))
+            page.insert_text((original.width + 12, 31), "Ontbrekende maten",
+                             fontname="hebo", fontsize=size, color=RED)
+            for index, (key, rect, value) in enumerate(visible, 1):
+                tag = f"[{index}]"
+                tag_width = fitz.get_text_length(tag, fontname="hebo", fontsize=size) + 3
+                box = None
+                for gap in (3, 8, 15, 25, 45, 70):
+                    inner = fitz.Rect(8, 30, original.width-8, original.height-15)
+                    for x, y in ((rect.x1+gap, rect.y0), (rect.x0-gap-tag_width, rect.y0),
+                                 (rect.x0, rect.y0-gap-size*1.35), (rect.x1-tag_width, rect.y1+gap),
+                                 (rect.x1+gap, rect.y1-size*1.35)):
+                        candidate = fitz.Rect(x, y, x + tag_width, y + size*1.35)
+                        if (inner.contains(candidate)
+                                and not any(candidate.intersects(other) for other in (*placed, *regions))
+                                and layout._blank(background, candidate)):
+                            box = candidate
+                            break
+                    if box is not None:
+                        break
+                opacity = 1
+                if box is None:
+                    # Use only transparent ink near the target if the drawing is dense.
+                    x = min(max(rect.x1 + 3, 8), original.width - tag_width - 8)
+                    y = max(rect.y0 - size * 1.35, 29)
+                    while any(fitz.Rect(x, y, x+tag_width, y+size*1.35).intersects(p)
+                              for p in placed) and y+size*2.7 < original.height-15:
+                        y += size*1.4
+                    box = fitz.Rect(x, y, x+tag_width, y+size*1.35)
+                    opacity = .68
+                placed.append(box)
+                page.insert_text((box.x0+1, box.y1-3), tag, fontname="hebo", fontsize=size,
+                                 color=RED, fill_opacity=opacity)
+                mid = (box.tl + box.br) / 2
+                end = fitz.Point(min(max(mid.x, rect.x0), rect.x1), min(max(mid.y, rect.y0), rect.y1))
+                page.draw_line(mid, end, color=RED, width=.55, stroke_opacity=.55)
+                page.insert_text((original.width+12, 39+index*spacing), f"{tag} {value}",
+                                 fontname="hebo", fontsize=size, color=RED)
+                labels.add(key)
+    return labels
 
 
 def pdf_measurements(page):
@@ -66,7 +235,9 @@ def _clean_sheet(page, records, name, counts, archived):
     if len(refs) != 1:
         return False
 
-    candidates = {(item["code"], str(item.get("artikel") or "")) for item in records}
+    candidates = {_finding_key(item["code"], str(item.get("artikel") or ""),
+                               str(item.get("tekst") or item.get("melding") or ""))
+                  for item in records}
     dates = {match[1] for block in page.get_text("blocks")
              if block[3] < 31 and (match := REPORT_DATE.fullmatch(block[4].strip()))}
     tables = layout._article_tables(page)
@@ -78,7 +249,7 @@ def _clean_sheet(page, records, name, counts, archived):
             continue
         article, _, message = (info.get("content") or "").partition("\n")
         code = info.get("subject", "")
-        key = code, article
+        key = _finding_key(code, article, message)
         if key not in candidates:
             continue
         rect = annot.rect + (1, 1, -1, -1)
@@ -92,26 +263,18 @@ def _clean_sheet(page, records, name, counts, archived):
         elif (not info.get("title", "").endswith(" [renvooitekst]")
               and any(bounds.intersects(rect * rotate) for rotate, bounds, *_ in tables)):
             continue
-        boxes.append((rect, code, article, message))
-        successful.add((key, message))
+        boxes.append((rect, key))
+        successful.add(key)
 
     for annot in list(page.annots() or ()):
         page.delete_annot(annot)
     document.xref_set_key(page.xref, "Contents", f"[{refs[0]} 0 R]")
-    for rect, code, article, message in boxes:
-        outline = page.add_rect_annot(rect)
-        outline.set_border(width=1.2)
-        outline.set_colors(stroke=RED)
-        outline.set_info(title="Maat ontbreekt",
-                         subject=code, content="\n".join(filter(None, (article, message))))
-        outline.update(opacity=.82)
-        counts["kaders"] += 1
-        counts["ontbrekend"] += 1
-
-    remaining = sum(((item["code"], str(item.get("artikel") or "")),
-                     str(item.get("tekst") or item.get("melding") or "")) not in successful
-                    for item in records)
+    visible = _place_labels(page, boxes, candidates)
+    counts["kaders"] += len(set(tuple(rect) for rect, _ in boxes))
+    counts["ontbrekend"] += len(successful)
+    remaining = len(candidates - successful)
     counts["zonder_kader"] += remaining
+    details = sorted(candidates - visible)
     width, height = page.rect.width, page.rect.height
     layout._line(page, fitz.Rect(9, 3, width - 9, 16),
                  f"Productiecontrole | {name}", 9)
@@ -121,10 +284,10 @@ def _clean_sheet(page, records, name, counts, archived):
     legend = "Rood: maat ontbreekt"
     if archived:
         legend += " | Archiefresultaat"
-    if remaining:
-        legend += f" | {remaining} zonder plaatskader: zie bevindingenrapport"
+    if details:
+        legend += " | Zie volgende pagina voor overige maatregels"
     layout._line(page, fitz.Rect(9, height - 13, width - 9, height - 2), legend, 7.5)
-    return True
+    return details
 
 
 def generate(drawings, output, archived=False):
@@ -134,6 +297,7 @@ def generate(drawings, output, archived=False):
     unavailable = []
     drawings = list(drawings)
     findings = 0
+    sheets = 0
     with fitz.open() as report:
         for drawing in sorted(drawings, key=lambda row: (str(row.get("project") or ""), row.get("bestand") or "")):
             records = _records(drawing)
@@ -144,13 +308,18 @@ def generate(drawings, output, archived=False):
             name = "Project " + project + " | " + (drawing.get("bestand") or "Onbekende tekening")
             try:
                 with fitz.open(drawing.get("uitvoer") or "") as source:
-                    if not len(source) or not _clean_sheet(source[0], records, name, counts, archived):
+                    details = _clean_sheet(source[0], records, name, counts, archived) if len(source) else False
+                    if details is False:
                         raise ValueError("Volledig bronblad niet beschikbaar")
-                    report.insert_pdf(source, from_page=0, to_page=0, annots=True)
+                    report.insert_pdf(source, from_page=0, to_page=0, annots=False)
+                    sheets += 1
+                    if details:
+                        layout._legend(report, [dict(article=article, severity="MAAT ONTBREEKT",
+                                                     message=message, file=name, page=sheets)
+                                                for _, article, message in details])
             except (OSError, RuntimeError, ValueError):
                 unavailable.append(name)
 
-        sheets = len(report)
         if drawings and not findings:
             page = report.new_page()
             layout._line(page, fitz.Rect(36, 26, 550, 56), "Productiecontrole | Maatvoering", 16)

@@ -1,3 +1,8 @@
+## 1.33.36 — Zichtbare maatmeldingen
+
+- Toon bevestigde ontbrekende maten als korte, afdrukbare rode aanduidingen bij het onderdeel. Gebruik witruimte en behoud het volledige bronblad, renvooi en cartouche.
+- Neem lokaal visueel bevestigde maatbevindingen automatisch op bij dezelfde bronrevisie. Een gewijzigde of geannoteerde bron krijgt deze bevindingen opnieuw ter beoordeling; het lokale bewijs wordt niet meegepubliceerd.
+
 ## 1.33.35 — Bevestigde importklassen
 
 - Gebruik exacte, brongebonden fabrieksregels voor importartikelen. Bewaar de getekende afmetingen en aantallen; pas geen dichtstbijzijnde maat of fysieke vervanging toe.

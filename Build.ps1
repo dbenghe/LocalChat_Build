@@ -316,8 +316,11 @@ if (Test-Path -LiteralPath $taskProductionSkill) {
     }
 }
 if (Test-Path -LiteralPath "$PSScriptRoot/pdfcontrol/octop_mcp.py") {
-    & robocopy.exe "$PSScriptRoot/pdfcontrol" "$DistributionPath/pdfcontrol" /E /XO /NFL /NDL /NJH /NJS /NP /XD data_lokaal .git .github __pycache__ test-tmp checked PDF_NOU OUD NIEUW pdfcompare _meetscripts Octop-PDFCONTROL pdfcontrol-octop /XF test_*.py *.backup-* octop_mcp_trace.jsonl installatie.log .gitignore skill-octop.zip | Out-Null
+    & robocopy.exe "$PSScriptRoot/pdfcontrol" "$DistributionPath/pdfcontrol" /E /XO /NFL /NDL /NJH /NJS /NP /XD data_lokaal document-markdown .git .github __pycache__ test-tmp checked PDF_NOU OUD NIEUW pdfcompare _meetscripts Octop-PDFCONTROL pdfcontrol-octop /XF test_*.py *.backup-* octop_mcp_trace.jsonl installatie.log .gitignore skill-octop.zip | Out-Null
     if ($LASTEXITCODE -ge 8) { throw 'PDFControl copy failed' }
+    # The pinned Markdown vendor tree contains test_*.py files listed in its runtime manifest.
+    & robocopy.exe "$PSScriptRoot/pdfcontrol/document-markdown" "$DistributionPath/pdfcontrol/document-markdown" /E /XO /NFL /NDL /NJH /NJS /NP /XD __pycache__ | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw 'Markdown dependency copy failed' }
 }
 # Engine content must match the tested snapshot even when legacy file dates are older.
 function Get-EngineDigest([string]$Path) {
@@ -340,6 +343,11 @@ foreach ($taskEngineName in $taskEngineFiles) {
 # User-imported runtime snapshots/registry/archives are authoritative. Seed missing catalogues only.
 & $taskPdfPython -I "$PSScriptRoot/integration/seed_catalogues.py" --source "$PSScriptRoot/pdfcontrol/data_lokaal" --target "$DistributionPath/pdfcontrol/data_lokaal"
 if ($LASTEXITCODE) { throw 'Factory catalogue initialization failed' }
+$taskMaatReview = Join-Path $PSScriptRoot 'pdfcontrol/data_lokaal/bevestigde_maatvoering.json'
+$taskMaatReviewTarget = Join-Path $DistributionPath 'pdfcontrol/data_lokaal/bevestigde_maatvoering.json'
+if ((Test-Path -LiteralPath $taskMaatReview) -and !(Test-Path -LiteralPath $taskMaatReviewTarget)) {
+    Copy-Item -LiteralPath $taskMaatReview -Destination $taskMaatReviewTarget
+}
 & $taskPdfPython -I "$PSScriptRoot/integration/prepare_markdown.py" --package $DistributionPath/pdfcontrol
 if ($LASTEXITCODE) { throw 'Installed document runtime checksum mismatch' }
 if (!(Test-Path -LiteralPath "$DistributionPath/runtime/bin/javaw.exe")) {

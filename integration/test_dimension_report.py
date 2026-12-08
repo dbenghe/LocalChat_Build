@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -28,6 +29,28 @@ with tempfile.TemporaryDirectory() as work:
     assert not list(report.pdf_measurements(original))
     source.xref_set_key(ordinary.xref, "Measure", "<< /Type /Measure >>")
     assert [label for label, _ in report.pdf_measurements(original)] == ["450 mm"]
+    with pdf.open() as reviewed:
+        sheet = reviewed.new_page(width=800, height=600)
+        sheet.insert_text((100, 120), "Original source")
+        registry = root / "confirmed.json"
+        registry.write_text(json.dumps({"schema": 1, "bladen": {
+            report.reviewed_sheet_key(sheet): [
+                dict(artikel="F1", tekst="X-maat 150 mm ontbreekt vanaf de rechterrand.",
+                     bbox=[110, 150, 135, 170]),
+                dict(artikel="F1", tekst="Y-maat 555 mm ontbreekt vanaf de bovenrand.",
+                     bbox=[110, 150, 135, 170]),
+            ],
+        }}), encoding="utf-8")
+        evidence = report.reviewed_dimensions(sheet, lambda *args: args, registry)
+        assert len(evidence) == 2 and all(row[:2] == (report.REVIEW_CODE, "FOUT") for row in evidence)
+        with pdf.open() as extracted:
+            extracted.insert_pdf(reviewed)
+            changed = extracted[0]
+            assert report.reviewed_dimensions(changed, lambda *args: args, registry) == evidence
+            changed.add_text_annot((100, 160), "X = 150")
+            assert not report.reviewed_dimensions(changed, lambda *args: args, registry)
+        sheet.insert_text((200, 190), "150")
+        assert not report.reviewed_dimensions(sheet, lambda *args: args, registry)
     assert report.electrical_x_is_sufficient("Elektrakegel 21.8 Malzijde", ["X in vooraanzicht"])
     assert report.electrical_x_is_sufficient("Sparing elektra 90x110x40", ["X in vooraanzicht"])
     assert report.electrical_x_is_sufficient("Sparingsblok elektra onder", ["X op eigen maatketen"])
@@ -84,10 +107,9 @@ with tempfile.TemporaryDirectory() as work:
         assert "Oude rapportkop" not in text and "Archiefresultaat" in text
         assert "Datum: 04-12-2026" in text
         assert "Maat controleren" not in text
-        assert {a.info["subject"] for a in first_page.annots()} == {
-            absent["code"]
-        }
-        assert all(not a.colors["fill"] for a in first_page.annots())
+        assert not list(first_page.annots() or ())
+        assert "S1: maat ontbreekt" in text
+        assert first_page.get_drawings(), "the red outline must print without annotations"
         empty = root / "Geen_ontbrekende_maten.pdf"
     clean = report.generate(rows[:1], empty)
     assert clean["tekeningen"] == 0 and clean["bevestigde_bevindingen"] == 0
@@ -220,9 +242,9 @@ with pdf.open() as sample, pdf.open() as output:
     counts={"kaders":0,"ontbrekend":0,"controleren":0,"zonder_kader":0}
     assert report._clean_sheet(mapped,[dict(code=review.code,ernst=review.ernst,
                                              artikel=review.artikel,tekst=review.tekst)],
-                              "Proef",counts,False)
+                              "Proef",counts,False) is not False
     assert counts["kaders"]==2
-    assert len(list(mapped.annots()))==2
+    assert not list(mapped.annots() or ())
 print("PASS: apart artikelkader in de juiste regel blijft zichtbaar in productiecontrole")
 
 

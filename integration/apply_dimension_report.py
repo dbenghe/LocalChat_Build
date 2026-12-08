@@ -482,6 +482,21 @@ def apply(root):
     if vroege_bevindingen:
 """)
         compile(edits[checker], str(checker), "exec")
+    if (checker.is_file() and "from mbs_dimension_report import reviewed_dimensions"
+            not in edits.get(checker, checker.read_text(encoding="utf-8-sig"))):
+        change(checker, "    # Recover vector/image lettering before article, axis and status controls.",
+               """    beoordeelde_maten = []
+    if extra is not None:
+        from mbs_dimension_report import reviewed_dimensions
+        try:
+            beoordeelde_maten = reviewed_dimensions(page, extra.Bevinding)
+        except (OSError, RuntimeError, TypeError, ValueError, KeyError) as fout:
+            stil.meld("Bevestigde maatvoering lezen", fout)
+
+    # Recover vector/image lettering before article, axis and status controls.""")
+        change(checker, "    if vroege_bevindingen:\n",
+               "    vroege_bevindingen.extend(beoordeelde_maten)\n    if vroege_bevindingen:\n")
+        compile(edits[checker], str(checker), "exec")
     if (checker.is_file() and (root / "mbs_axis_evidence.py").is_file()
             and "positiebewijs: dict" not in edits.get(checker, checker.read_text(encoding="utf-8-sig"))):
         change(checker, "    naam_catalogus: dict = None",

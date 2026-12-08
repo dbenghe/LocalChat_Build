@@ -1,3 +1,7 @@
+## 1.33.36 — Maatmeldingen op het bronblad
+
+De productierapporten tekenen een korte maatregel en een dun kader in de gewone PDF-inhoud. Is er geen vrije ruimte, dan verwijst een klein nummer naar de maatregel in de rechtermarge op hetzelfde blad. Een lokaal register met visueel bevestigde maatbevindingen is aan een vingerafdruk van de oorspronkelijke bladinhoud gebonden. Dit bewijs vormt geen algemene herkenningsregel voor andere tekeningen of revisies.
+
 ## 1.33.35 — Bevestigde importklassen
 
 Generieke classifier met private fabriekseigen bewijsregels, koppeling aan tekeningimport en importaudit, cache-invalidering en gesloten afhandeling van onbevestigde maatcombinaties. Geen productiegegevens in repository. Uitvoering en actuele verificatie staan in de lokale leveringsaudit; geen structurele equivalentie of productie-vrijgave.
