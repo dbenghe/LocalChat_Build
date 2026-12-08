@@ -87,6 +87,7 @@ def catalog(path, factory, reader):
     else: data = reader.lees_catalogus(path, factory)
     if norm(data.get('factory')) != factory: raise ValueError('Catalogue factory does not match selected factory')
     result = reader.Catalogus(data)
+    result.import_rules_path = Path(reader.__file__).resolve().parent/'data_lokaal/import-article-rules.json'
     if not result.by_code: raise ValueError('Catalogue has no import articles; billing MB articles are not import articles')
     return result
 
@@ -101,7 +102,10 @@ def repair_encoding(value):
 
 def canonical(description, catalogue):
     # Reuse the owned engine's conservative longest complete base-name recognition.
-    result = catalogue.zoek(repair_encoding(description), catalogue.data['factory'])
+    from import_article_rules import resolve
+    cleaned = repair_encoding(description)
+    result = resolve(cleaned, catalogue)
+    if result is None:result = catalogue.zoek(cleaned, catalogue.data['factory'])
     matches = result.get('matches', [])
     codes = sorted({r['code'] for r in matches})
     return result, codes
@@ -290,7 +294,9 @@ def run(request, output, package=None):
     catalogue = catalog(catalogue_path, factory, reader)
     manifest = [{'path': str(p), 'sha256': digest(p), 'role': role}
                 for role, paths in [('import', sources), ('drawing', drawings), ('catalogue', [catalogue_path])] for p in paths]
-    engine = {p.name: digest(p) for p in sorted(set([Path(__file__)] + list(package.glob('mbs_*.py')) + list(package.glob('*.json')))) if p.is_file()}
+    rules=Path(catalogue.import_rules_path)
+    if rules.is_file():manifest.append({'path':str(rules),'sha256':digest(rules),'role':'confirmed_import_rules'})
+    engine = {p.name: digest(p) for p in sorted(set([Path(__file__),Path(__file__).with_name('import_article_rules.py')] + list(package.glob('mbs_*.py')) + list(package.glob('*.json')))) if p.is_file()}
     cache_key = hashlib.sha256(json.dumps([VERSION, project, factory, manifest, engine], sort_keys=True).encode()).hexdigest()
     output = Path(output).resolve(); folder = output/cache_key
     result_path, html_path = folder/'report.json', folder/'report.html'

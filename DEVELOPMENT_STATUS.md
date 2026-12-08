@@ -1,3 +1,7 @@
+## 1.33.35 — Bevestigde importklassen
+
+Generieke classifier met private fabriekseigen bewijsregels, koppeling aan tekeningimport en importaudit, cache-invalidering en gesloten afhandeling van onbevestigde maatcombinaties. Geen productiegegevens in repository. Uitvoering en actuele verificatie staan in de lokale leveringsaudit; geen structurele equivalentie of productie-vrijgave.
+
 ## 1.33.21 — Productiecontrolerapport en motorintegriteit
 
 De installatie bevat de bestaande OCR-correcties voor genummerde renvooiregels en de herkenning van de Allplan-statuscel. De gecontroleerde enginebestanden zijn per SHA-256 vastgelegd. De MCP-schema's voor het productierapport blijven binnen de bestaande limiet. De generator van de PDFCONTROL-interface controleert de Python-syntaxis voordat hij de gewijzigde bestanden opslaat.

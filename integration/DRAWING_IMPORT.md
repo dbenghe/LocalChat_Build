@@ -50,3 +50,12 @@ reviewed_rows poate completa Instortvoorziening pe randul principal (tipul eleme
 Rezultatul completeness separa prezenta valorilor obligatorii de aprobarea tehnica: Aantal, Lengte, Breedte, Dikte, Mengsel, Hoofdregel, volum m3 si articole/verificarea explicita a absentei lor. Nu raporta o lista utilizabila cand acestea lipsesc. Mapeaza explicit cotele la coloanele reale, pastreaza numarul de bucati separat de valorile pe element si reciteste toate celulele generate. Un rezultat CONCEPT nu este motiv sa te opresti la goluri care pot fi rezolvate din sursele disponibile. Mengsel/conventiile neconfirmate se clarifica punctual, nu se inventeaza.
 
 Descrierea randului principal poate fi completata cand schema/conventia o cere. Absenta ei nu blocheaza automat un sablon in care Merk identifica elementul, iar Instortvoorziening este rezervat accesoriilor.
+
+
+## Bevestigde importklassen en eigendom van lijsten
+
+Lees vóór het maken van een importlijst de private, actuele `pdfcontrol/data_lokaal/import-article-rules.json` van de bevestigde fabriek. De classifier gebruikt alleen exacte goedgekeurde maatcombinaties, bronverwijzing en een uniek actueel MBS-catalogusartikel. Een importklasse is geen fysieke vervanging: de oorspronkelijke afmetingen blijven in de technische kolom en het audit, de bewezen artikellengte en Aantal blijven afzonderlijk. Afwijkende diepte, onbekende maat, materiaal/afwerking of een andere fabriek worden niet naar het dichtstbijzijnde artikel omgezet. Gebruik geen generieke rechthoeknaam om een ontbrekende bevestigde Alphen-klasse te verbergen.
+
+Een aangewezen collega-lijst is bewijs en eventueel sjabloon, geen wijzigingsdoel. Maak alleen een nieuw lokaal concept uit de geselecteerde bronnen; wijzig geen bestaande/collega-lijst, origineel PDF of serverbestand zonder uitdrukkelijke opdracht voor dat bestand. Een voorbeeld van een fysieke artikelvariant is geen algemene goedkeuring voor andere projecten.
+
+Voor dezelfde werkafspraken: één blad en de oorspronkelijke kolomvolgorde; Tekenbureau14337; Status20 uitsluitend op hoofdregels; Fase leeg; Hoofdregel en Mengsel alleen bij bevestiging. Geen Posnr in artikelvelden; behoud het Posnr in de audit. Controleer Aantal per merk, accessoires per element versus totaal en V/W zonder dubbeltelling. Controleer bronstatus/revisie, alle relevante details, fabriek/cataloog, maten en ontbrekende gegevens. Volg de beschikbare uitvoer- en serverinstructies van het project; een nieuw XLSX is geen ISAH-import of productiegoedkeuring.

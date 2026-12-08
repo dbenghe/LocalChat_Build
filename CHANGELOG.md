@@ -1,3 +1,8 @@
+## 1.33.35 — Bevestigde importklassen
+
+- Gebruik exacte, brongebonden fabrieksregels voor importartikelen. Bewaar de getekende afmetingen en aantallen; pas geen dichtstbijzijnde maat of fysieke vervanging toe.
+- Onbevestigde rechthoekige sparingen blijven als open importpunt staan. Vernieuw de auditcache bij gewijzigde regels en behoud bestaande lijsten en gebruikersregels.
+
 ## 1.33.34
 
 - Raportul de producție afișează numai lipsuri de cotare confirmate.

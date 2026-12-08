@@ -171,6 +171,7 @@ def make_records(pages, catalogue, hoofdregel=None):
                 issues.append(dict(where,code='duplicate_mark_source',role=role,note='Repeated pages/revisions require source selection; quantities are never summed'))
         if page['role']!='V':issues.append(dict(where,code='form_drawing_required'))
         main={'Merk':mark,'Tekenbureau':'14337','Status tekening':'20',**page['fields']}
+        main['Fase']=''
         if hoofdregel:main['Hoofdregel']=hoofdregel
         else:issues.append(dict(where,code='hoofdregel_required'))
         for field in ('Aantal','Lengte','Breedte','Dikte','Inhoud'):
@@ -182,6 +183,7 @@ def make_records(pages, catalogue, hoofdregel=None):
             desc=repair_encoding(article['description']);found,codes=audit.canonical(desc,catalogue)
             location={k:source_page[k] for k in ('path','page','merk')}
             source=dict(location,pos=article['pos'],bbox=article['bbox'],original_description=article['description'],normalized_description=desc,quantity=article['quantity'],method=source_page['method'])
+            if found.get('import_classification'):source['import_classification']=found['import_classification']
             key=article['pos'] or audit.norm(desc)
             signature=(audit.norm(desc),article['quantity'])
             if key in positions:
@@ -197,6 +199,8 @@ def make_records(pages, catalogue, hoofdregel=None):
                 else:issues.append(dict(source,code='catalogue_unit_unconfirmed'))
                 source['catalogue_codes']=codes
             else:issues.append(dict(source,code='article_unresolved',catalogue_status=found['status'],candidates=[{'code':r['code'],'description':r['description']} for r in (found.get('matches',[]) or found.get('candidates',[]))][:5]))
+            if found.get('import_classification'):
+                fields['Lengte']=str(found['import_classification']['article_length_mm'])
             # A named length in an article is evidence for that article, never for the parent element.
             for field, label in [('Lengte',r'(?:L|LB|LG|lengte)'),('Breedte',r'(?:B|breedte)'),('Hoogte',r'(?:H|hoogte)'),('Dikte',r'(?:D|dikte)')]:
                 found_dims=list(re.finditer(r'(?i)\b'+label+r'\s*[:=]\s*('+NUM+r')\s*(mm|cm|m)\b',desc))
@@ -408,6 +412,9 @@ def run(request, reports, package=None):
     if 'ocr' in request and not isinstance(request['ocr'],bool):raise ValueError('ocr must be boolean')
     sources={str(p):audit.digest(p) for p in paths+[catalogue_path]+([template] if template else [])}
     import hashlib
+    rules=Path(catalogue.import_rules_path)
+    if rules.is_file():sources[str(rules)]=audit.digest(rules)
+    sources[str(Path(__file__).with_name('import_article_rules.py'))]=audit.digest(Path(__file__).with_name('import_article_rules.py'))
     cache_key=hashlib.sha256(json.dumps({'version':VERSION,'request':request,'sources':sources,'implementation':{str(p):audit.digest(p) for p in [Path(__file__),package/'mbs_controles_extra.py',package/'mbs_ocr_artikelen.py',package/'mbs_artikelcatalogus.py']}},sort_keys=True).encode()).hexdigest()
     reports=Path(reports);reports.mkdir(parents=True,exist_ok=True)
     path=reports/('drawing-import-'+project+'-'+cache_key+'.json')

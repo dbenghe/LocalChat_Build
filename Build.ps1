@@ -56,6 +56,8 @@ if ($LASTEXITCODE) { throw 'Isolated development/version/test/publication gate t
 if ($LASTEXITCODE) { throw 'Source-reviewed omitted article/complete import tests failed' }
 & $taskPdfPython -I "$PSScriptRoot/integration/test_drawing_import.py"
 if ($LASTEXITCODE) { throw 'Drawing table/catalogue/XLSX tests failed' }
+& $taskPdfPython -I "$PSScriptRoot/integration/test_import_article_rules.py"
+if ($LASTEXITCODE) { throw "Confirmed import-classification safeguards failed" }
 & $taskPdfPython -I "$PSScriptRoot/integration/test_import_audit.py"
 if ($LASTEXITCODE) { throw 'Local import/catalogue/drawing audit tests failed' }
 & $taskPdfPython -I "$PSScriptRoot/integration/test_fix_missing_pairs.py"
@@ -273,6 +275,13 @@ if (!(Test-Path -LiteralPath $DistributionPath)) { New-Item -ItemType Directory 
 New-Item -ItemType Directory -Path "$DistributionPath/lib" -Force | Out-Null
 Copy-Item -LiteralPath $taskLibrary -Destination "$DistributionPath/lib" -Force
 Copy-Item -LiteralPath "$PSScriptRoot/THIRD_PARTY.md" -Destination $DistributionPath -Force
+# Seed the private import registry only when absent; preserve runtime user decisions.
+$taskImportRulesSource = Join-Path $PSScriptRoot 'pdfcontrol/data_lokaal/import-article-rules.json'
+$taskImportRulesTarget = Join-Path $DistributionPath 'pdfcontrol/data_lokaal/import-article-rules.json'
+if ((Test-Path -LiteralPath $taskImportRulesSource) -and !(Test-Path -LiteralPath $taskImportRulesTarget)) {
+    New-Item -ItemType Directory -Path (Split-Path $taskImportRulesTarget -Parent) -Force | Out-Null
+    [IO.File]::Copy($taskImportRulesSource, $taskImportRulesTarget, $false)
+}
 # Never copy settings, conversations, rules or overwrite user-edited MCP configuration.
 Copy-Item -LiteralPath $taskJar -Destination (Join-Path $DistributionPath 'LocalChat.jar') -Force
 New-Item -ItemType Directory -Path "$DistributionPath/self-development" -Force | Out-Null
