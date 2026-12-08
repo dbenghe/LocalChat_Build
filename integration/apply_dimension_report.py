@@ -439,11 +439,6 @@ def apply(root):
         compile(edits[extra], str(extra), "exec")
 
 
-    report = root / "mbs_dimension_report.py"
-    if report.is_file() and '"MAAT_GEDEELDE_KETEN_CONFLICT"' not in report.read_text(encoding="utf-8-sig"):
-        change(report, '    "MAAT_NIET_TE_KOPPELEN",',
-               '    "MAAT_GEDEELDE_KETEN_CONFLICT", "MAAT_NIET_TE_KOPPELEN",')
-        compile(edits[report], str(report), "exec")
 
 
     if (extra.is_file() and (root / "mbs_position_checks.py").is_file()

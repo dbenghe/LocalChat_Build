@@ -28,14 +28,21 @@ with tempfile.TemporaryDirectory() as work:
     assert not list(report.pdf_measurements(original))
     source.xref_set_key(ordinary.xref, "Measure", "<< /Type /Measure >>")
     assert [label for label, _ in report.pdf_measurements(original)] == ["450 mm"]
-    assert report._records(dict(bevindingen=[
+    assert report.electrical_x_is_sufficient("Elektrakegel 21.8 Malzijde", ["X in vooraanzicht"])
+    assert report.electrical_x_is_sufficient("Sparing elektra 90x110x40", ["X in vooraanzicht"])
+    assert report.electrical_x_is_sufficient("Sparingsblok elektra onder", ["X op eigen maatketen"])
+    assert not report.electrical_x_is_sufficient("Elektrakegel 21.8", ["Y in zijaanzicht"])
+    assert not report.electrical_x_is_sufficient("Attema MV50 inbouwdoos", ["X in vooraanzicht"])
+    assert not report.electrical_x_is_sufficient("Sparing rechthoek 90x110", ["X in vooraanzicht"])
+    assert not report._records(dict(bevindingen=[
         finding("BUIGMAAT_CONTROLEREN", "CONTROLEREN", "W1", "Buigmaat"),
         finding("MAAT_ALLEEN_PDF_ANNOTATIE", "CONTROLEREN", "450 mm", "Controleer"),
+        finding("MAATVOERING_EEN_AS", "FOUT", "PG1", "X bevestigd"),
+        finding("PLAATSMAAT_GAIN_MV50_ONBEVESTIGD", "CONTROLEREN", "MV50", "Y onduidelijk"),
+        finding("MAAT_GEDEELDE_KETEN_CONFLICT", "CONTROLEREN", "6805", "348/350 mm"),
+        finding("MAAT_ONTBREEKT", "FOUT", "dit onderdeel", "Onbekend artikel"),
         finding("SPARING_MAAT_OP_ZUSTERBLAD", "INFO", "S1", "Bevestigd"),
-    ])) == [
-        finding("BUIGMAAT_CONTROLEREN", "CONTROLEREN", "W1", "Buigmaat"),
-        finding("MAAT_ALLEEN_PDF_ANNOTATIE", "CONTROLEREN", "450 mm", "Controleer"),
-    ]
+    ]))
     absent = finding("MAAT_ONTBREEKT", "FOUT", "S1", "X-maat ontbreekt")
     review = finding("MAAT_NIET_TE_KOPPELEN", "CONTROLEREN", "S2", "Y-maat controleren")
     unplaced = finding("MAATVOERING_ONLEESBAAR", "CONTROLEREN", "S3", "Maat onleesbaar")
@@ -46,6 +53,7 @@ with tempfile.TemporaryDirectory() as work:
     checked = pdf.open()
     layout.append_sheet(checked, source, 0, "Oude rapportkop", marks=marks)
     first = root / "first.pdf"
+    checked[0].insert_text((650, 25), "Datum: 04-12-2026", fontsize=7)
     checked.save(first)
     checked.close()
     checked = pdf.open()
@@ -65,21 +73,27 @@ with tempfile.TemporaryDirectory() as work:
     output = root / "Productiecontrolerapport.pdf"
     info = report.generate(rows, output, archived=True)
     assert (info["paginas"], info["kaders"], info["ontbrekend"], info["controleren"],
-            info["zonder_kader"]) == (2, 2, 1, 1, 1), info
+            info["zonder_kader"]) == (1, 1, 1, 0, 0), info
     assert len(info["ontbrekende_bijlagen"]) == 1
     assert first.read_bytes() == before
     with pdf.open(output) as final:
         first_page = final[0]
         text = first_page.get_text()
-        assert "Project 100001" in text and "Project 200001" in final[1].get_text()
+        assert "Project 100001" in text and len(final) == 1
         assert "ARTIKELRENVOOI" in text and "TITELBLOK" in text and "TEKENING" in text
         assert "Oude rapportkop" not in text and "Archiefresultaat" in text
-        assert "zonder plaatskader" in text
+        assert "Datum: 04-12-2026" in text
+        assert "Maat controleren" not in text
         assert {a.info["subject"] for a in first_page.annots()} == {
-            absent["code"], review["code"]
+            absent["code"]
         }
         assert all(not a.colors["fill"] for a in first_page.annots())
-        assert not list(final[1].annots() or ())
+        empty = root / "Geen_ontbrekende_maten.pdf"
+    clean = report.generate(rows[:1], empty)
+    assert clean["tekeningen"] == 0 and clean["bevestigde_bevindingen"] == 0
+    with pdf.open(empty) as summary:
+        assert len(summary) == 1 and "Geen bevestigde ontbrekende maatvoering" in summary[0].get_text()
+        assert not list(summary[0].annots() or ())
     print("PASS: productiecontrolerapport, projectgroepering, onzekere/ontbrekende maat, volledige bronbladen")
 
 
@@ -192,7 +206,7 @@ with pdf.open() as sample, pdf.open() as output:
     page.insert_text((500,455),"UITGEWERKT DOOR")
     row=dict(pos="S031",omschrijving="Stekanker",rect=pdf.Rect(43,441,255,460))
     area=pdf.Rect(40,430,260,462)
-    review=SimpleNamespace(code="MAATVOERING_EEN_AS",ernst="FOUT",artikel="S031",
+    review=SimpleNamespace(code="MAATKETEN_ONTBREEKT",ernst="FOUT",artikel="S031",
                             tekst="Plaatsmaat controleren",rect=pdf.Rect(300,110,330,120))
     review.positie_kaders=article_regions(review.code,review.artikel,[row],area,lambda item:item["pos"],page)
     assert review.positie_kaders and review.positie_kaders[0][1]=="text-row"

@@ -9,22 +9,15 @@ import mbs_report_layout as layout
 
 
 MISSING = frozenset({
-    "MAAT_ONTBREEKT", "MAATVAK_ZONDER_MAAT", "MAATVOERING_EEN_AS",
-    "MAAT_GAINE_LENGTE", "MAATKETEN_ONTBREEKT", "SPARING_ZONDER_MAAT",
-    "TEMPEX_SPARING_ONTBREEKT",
+    "MAAT_ONTBREEKT", "MAATVAK_ZONDER_MAAT", "MAAT_GAINE_LENGTE",
+    "MAATKETEN_ONTBREEKT", "SPARING_ZONDER_MAAT",
 })
-REVIEW = frozenset({
-    "MAAT_NIET_TE_KOPPELEN", "PROFIEL_PLAATSMAAT_ONBEVESTIGD",
-    "MAATVOERING_ONLEESBAAR", "SPARING_DIKTE_ONDUIDELIJK",
-    "SPARING_3D_ONDUIDELIJK", "ARTIKEL_HERKEND_PLAATSMAAT_ONBEVESTIGD",
-    "BUIGMAAT_CONTROLEREN", "KOZIJNMAAT_VERSCHIL", "MAATKETEN_KOPPELING_CONTROLEREN",
-    "PLAATSMAAT_KOPPELING_ONBEVESTIGD", "PLAATSMAAT_HERHALING_ONBEVESTIGD",
-    "MAATRICHTING_ONDUIDELIJK", "WAPENINGSLENGTE_TE_KORT",
-    "MAAT_ALLEEN_PDF_ANNOTATIE", "PLAATSMAAT_GAIN_MV50_ONBEVESTIGD", "TOTAALMAAT_ONBEVESTIGD",
-})
+ELECTRIC_OPENING = re.compile(r"\b(sparing(?:sblok)?|uitsparing|inkassing)\b", re.I)
+ELECTRIC_APPLICATION = re.compile(r"\b(?:elektra|elektrisch(?:e)?|elektro)\b", re.I)
+OPENING_SIZE = re.compile(r"\d+(?:[.,]\d+)?\s*[x×*]\s*\d+(?:[.,]\d+)?", re.I)
+REPORT_DATE = re.compile(r"Datum: (\d{2}-\d{2}-\d{4})")
 SOURCE_STREAM = re.compile(rb"\s*q\s+/fzFrm0\s+Do\s+Q\s*")
 RED = (.80, .06, .12)
-AMBER = (.77, .39, .02)
 
 
 def pdf_measurements(page):
@@ -44,10 +37,22 @@ def pdf_measurements(page):
             yield label, (rect + (-3, -3, 3, 3)) & area
 
 
+def electrical_x_is_sufficient(description, axes):
+    """Classify a placement rule only when its required X dimension was read."""
+    if not any(re.match(r"^X\b", axis) for axis in axes):
+        return False
+    if re.search(r"\belektrakegel\b", description, re.I):
+        return True
+    return (bool(ELECTRIC_OPENING.search(description) and ELECTRIC_APPLICATION.search(description))
+            and bool(OPENING_SIZE.search(description) or re.search(r"\bsparingsblok\b", description, re.I)))
+
+
 def _records(drawing):
+    # A missing automatic association is not a missing dimension. This
+    # excludes the older one-axis error code and all review-only findings.
     return [item for item in drawing.get("bevindingen") or []
-            if item.get("code") in MISSING | REVIEW
-            and item.get("ernst") in ("FOUT", "CONTROLEREN")]
+            if item.get("code") in MISSING and item.get("ernst") == "FOUT"
+            and str(item.get("artikel") or "").strip().casefold() not in ("", "-", "dit onderdeel")]
 
 
 def _clean_sheet(page, records, name, counts, archived):
@@ -61,11 +66,9 @@ def _clean_sheet(page, records, name, counts, archived):
     if len(refs) != 1:
         return False
 
-    candidates = {}
-    for item in records:
-        key = (item["code"], str(item.get("artikel") or ""))
-        candidates.setdefault(key, set()).add(item["ernst"])
-
+    candidates = {(item["code"], str(item.get("artikel") or "")) for item in records}
+    dates = {match[1] for block in page.get_text("blocks")
+             if block[3] < 31 and (match := REPORT_DATE.fullmatch(block[4].strip()))}
     tables = layout._article_tables(page)
     boxes = []
     successful = set()
@@ -89,22 +92,21 @@ def _clean_sheet(page, records, name, counts, archived):
         elif (not info.get("title", "").endswith(" [renvooitekst]")
               and any(bounds.intersects(rect * rotate) for rotate, bounds, *_ in tables)):
             continue
-        missing = code in MISSING and candidates[key] == {"FOUT"}
-        boxes.append((rect, missing, code, article, message))
+        boxes.append((rect, code, article, message))
         successful.add((key, message))
 
     for annot in list(page.annots() or ()):
         page.delete_annot(annot)
     document.xref_set_key(page.xref, "Contents", f"[{refs[0]} 0 R]")
-    for rect, missing, code, article, message in boxes:
+    for rect, code, article, message in boxes:
         outline = page.add_rect_annot(rect)
         outline.set_border(width=1.2)
-        outline.set_colors(stroke=RED if missing else AMBER)
-        outline.set_info(title="Maat ontbreekt" if missing else "Maat controleren",
+        outline.set_colors(stroke=RED)
+        outline.set_info(title="Maat ontbreekt",
                          subject=code, content="\n".join(filter(None, (article, message))))
         outline.update(opacity=.82)
         counts["kaders"] += 1
-        counts["ontbrekend" if missing else "controleren"] += 1
+        counts["ontbrekend"] += 1
 
     remaining = sum(((item["code"], str(item.get("artikel") or "")),
                      str(item.get("tekst") or item.get("melding") or "")) not in successful
@@ -113,7 +115,10 @@ def _clean_sheet(page, records, name, counts, archived):
     width, height = page.rect.width, page.rect.height
     layout._line(page, fitz.Rect(9, 3, width - 9, 16),
                  f"Productiecontrole | {name}", 9)
-    legend = "Rood: maat ontbreekt | Oranje: maat controleren"
+    if len(dates) == 1:
+        layout._line(page, fitz.Rect(width-140, 16, width-9, 29),
+                     "Datum: " + dates.pop(), 6.8)
+    legend = "Rood: maat ontbreekt"
     if archived:
         legend += " | Archiefresultaat"
     if remaining:
@@ -123,13 +128,18 @@ def _clean_sheet(page, records, name, counts, archived):
 
 
 def generate(drawings, output, archived=False):
-    """Return visual sheets only, preserving unresolved findings in the existing report."""
+    """Return drawings with confirmed missing dimensions, or a zero-findings summary."""
     output = Path(output)
     counts = Counter(kaders=0, ontbrekend=0, controleren=0, zonder_kader=0)
     unavailable = []
+    drawings = list(drawings)
+    findings = 0
     with fitz.open() as report:
         for drawing in sorted(drawings, key=lambda row: (str(row.get("project") or ""), row.get("bestand") or "")):
             records = _records(drawing)
+            if not records:
+                continue
+            findings += len(records)
             project = str(drawing.get("project") or "onbekend")
             name = "Project " + project + " | " + (drawing.get("bestand") or "Onbekende tekening")
             try:
@@ -140,7 +150,16 @@ def generate(drawings, output, archived=False):
             except (OSError, RuntimeError, ValueError):
                 unavailable.append(name)
 
-        info = dict(counts, ontbrekende_bijlagen=unavailable, paginas=len(report), tekeningen=len(report))
+        sheets = len(report)
+        if drawings and not findings:
+            page = report.new_page()
+            layout._line(page, fitz.Rect(36, 26, 550, 56), "Productiecontrole | Maatvoering", 16)
+            layout._line(page, fitz.Rect(36, 64, 550, 86), "Geen bevestigde ontbrekende maatvoering", 13)
+            layout._line(page, fitz.Rect(36, 94, 550, 111), f"Gecontroleerde tekeningen: {len(drawings)}", 10)
+            if archived:
+                layout._line(page, fitz.Rect(36, 117, 550, 134), "Archiefresultaat", 9)
+        info = dict(counts, ontbrekende_bijlagen=unavailable, paginas=len(report), tekeningen=sheets,
+                    gecontroleerd=len(drawings), bevestigde_bevindingen=findings)
         if not len(report):
             return info
         temporary = output.with_name(f".{output.stem}-{uuid.uuid4().hex}.pdf")

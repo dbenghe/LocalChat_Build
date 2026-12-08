@@ -1,3 +1,9 @@
+## 1.33.34
+
+- Raportul de producție afișează numai lipsuri de cotare confirmate.
+- Cota proprie X este suficientă pentru Elektrakegel și golurile electrice dimensionate.
+- Data rămâne în antetul raportului de producție.
+
 ## 1.33.33
 
 - Confirmă poziția Attema din lanțul cotat și simbolul comun, inclusiv pe planșele cu text vectorial citit prin OCR.

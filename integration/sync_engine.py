@@ -65,6 +65,10 @@ def main():
     shutil.copy2(integration/'mbs_repeated_openings.py',package/'mbs_repeated_openings.py')
     spec=importlib.util.spec_from_file_location('dimension_report_ui',integration/'apply_dimension_report.py')
     report_ui=importlib.util.module_from_spec(spec);spec.loader.exec_module(report_ui);report_ui.apply(package)
+    if alias_path.is_file() and 'def controle_zwevende_maat(' in alias_path.read_text(encoding='utf-8-sig'):
+        spec=importlib.util.spec_from_file_location('confirmed_dimensions_rules',integration/'apply_confirmed_dimensions.py')
+        confirmed=importlib.util.module_from_spec(spec);spec.loader.exec_module(confirmed)
+        confirmed.apply(alias_path)
     if alias_path.is_file() and (package/'mbs_pdf_checker_pdfcontrol.py').is_file():
         spec=importlib.util.spec_from_file_location('projection_dimensions_hooks',integration/'apply_projected_dimensions.py')
         projection_hooks=importlib.util.module_from_spec(spec);spec.loader.exec_module(projection_hooks)

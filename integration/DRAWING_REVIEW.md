@@ -94,3 +94,10 @@ Bij een fysiek doorlopende Gain-maatketen mag een grote afstand tot de eerstvolg
 ### Gekoppelde voor- en zijaanzichten
 
 Gebruik een gedrukte maat uit een ander aanzicht alleen bij gelijke schaal, een gemeenschappelijke onderrand en overeenkomende profieleinden voor alle betrokken stuks. Een rode Attema-markering kan een maatketen verbinden met de omschrijving in het renvooi; een maat in de artikelnaam telt niet als plaatsmaat. De herkenbare datumstempel van de PDF-export staat in de rapportkop, buiten de tekening.
+
+
+### Alleen bevestigde ontbrekende maatvoering
+
+Het productiecontrolerapport toont uitsluitend bevindingen met een benoemd artikel of maatvak en een bevestigde ontbrekende maat. Maatconflicten, onleesbare maatvoering en een niet-bevestigde tweede as blijven diagnosegegevens. Bij afwezigheid van zulke bevindingen bevat het rapport alleen de samenvatting.
+
+Voor een elektrakegel volstaat de eigen X-maat; de dwarsmaten van een aangesloten Attema-doos blijven bij die doos. Voor een elektravoorziening met een eigen maatvoering of een herkenbaar sparingsblok volstaat eveneens X. Controleer eerst de maatketens links en rechts, de andere aanzichten en doorsneden.
