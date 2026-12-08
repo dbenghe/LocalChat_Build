@@ -512,7 +512,7 @@ def apply(root):
                """                         "status": r.status, "note": r.note,
                          **({"positiebewijs": r.positiebewijs} if r.positiebewijs is not None else {}),""")
         compile(edits[checker], str(checker), "exec")
-    if 'soort == "productie_invoer"' in web.read_text(encoding="utf-8-sig"):
+    if 'def start_rapport(soort="algemeen"):' in web.read_text(encoding="utf-8-sig"):
         if '"productie_invoer_uitgebreid"' not in web.read_text(encoding="utf-8-sig"):
             change(web, 'if soort == "productie_invoer":',
                    'if soort in {"productie_invoer", "productie_invoer_uitgebreid"}:')

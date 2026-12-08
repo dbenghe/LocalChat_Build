@@ -436,3 +436,15 @@ assert _gain_view_edge([(True,12.4,0,100)],[(True,10,0,100)],10,0,100)
 assert not _gain_view_edge([(True,12.4,0,100)],[],10,0,100)
 assert not _gain_view_edge([],[(True,10,0,100)],10,0,100)
 print("PASS: dunne buitenrand vereist eigen maatspoor en ondersteuning door de contour")
+
+
+from mbs_position_checks import dimension_reference_caption
+
+caption=pdf.Rect(100,100,170,112)
+caption_words=[{"rect":caption,"horiz":True,"tekst":"Detail 3"}]
+assert dimension_reference_caption(None,caption,caption_words,lambda *_:[1,2])
+assert not dimension_reference_caption(None,caption,caption_words,lambda *_:None)
+assert not dimension_reference_caption(None,caption,caption_words+[
+    {"rect":pdf.Rect(116,117,146,127),"horiz":True,"tekst":"1:30"},
+],lambda *_:[1,2])
+print("PASS: maatbijschrift wordt geen apart detailaanzicht")

@@ -1,3 +1,9 @@
+## 1.33.39 — Detailstatus en maatketens
+
+- Herstel de functie die maatbijschriften van detailaanzichten onderscheidt.
+- Lees bij herkende detailstempels de actuele revisieregel wanneer een aparte statuscel ontbreekt.
+- Bevestig rechthoekige binnenopeningen wanneer twee maatketens, de contour en de elementranden geometrisch overeenkomen.
+
 ## 1.33.38 — Uitgebreid rapport vanuit PDF_NOU
 
 - Voeg een afzonderlijke actie toe voor de uitgebreide rapporten CONTROLEREN en NIET OK, met tabellen, toelichtingen en volledige tekeningen.

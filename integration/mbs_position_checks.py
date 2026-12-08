@@ -399,3 +399,15 @@ def _gain_view_edge(outline, thin, edge, left, right):
                       and a<right and b>left}
     return (_edge_coverage(thin,edge,left,right)>.94
             and any(_edge_coverage(outline,at,left,right)>.90 for at in offset_support))
+
+
+def dimension_reference_caption(page, caption, words, dimension_band):
+    """A label on its own native dimension line is not a separate view."""
+    caption_words = [word for word in words if caption.intersects(word['rect'])]
+    directions = {word['horiz'] for word in caption_words}
+    has_scale = any(re.fullmatch(r'1\s*:\s*\d+', word['tekst'])
+                    and 0 <= word['rect'].y0 - caption.y1 <= 20
+                    and abs((word['rect'].x0 + word['rect'].x1 - caption.x0 - caption.x1) / 2) < 35
+                    for word in words)
+    return (len(directions) == 1 and not has_scale
+            and bool(dimension_band(page, caption, words, next(iter(directions)))))

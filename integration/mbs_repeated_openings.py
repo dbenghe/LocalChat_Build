@@ -330,3 +330,80 @@ def mirrored_slot_positions(page, row, labels, words, views):
                                     key=(left,right,tuple(ys_left),tuple(ys_right),upper_y)
                                     answers[key]=([v for _,_,v in path],ys_left,ys_right)
     return next(iter(answers.values())) if len(answers)==1 else None
+
+
+def rectangular_internal_opening(page, row, labels, words, views, specs):
+    """Confirm an internal contour between two native chains on the same plan."""
+    if (row.get("aantal_n")!=1 or len(specs)!=1 or specs[0][0]!="box"
+            or not re.search(r"\bsparing\b",row["omschrijving"],re.I)):
+        return None
+    tops=[view["rect"] for view in views if view["soort"]=="boven"]
+    if len(tops)!=1:
+        return None
+    title=tops[0]
+    scale=scale_near_caption(words,title)
+    labels=[label for label in labels if 0<title.y0-label.y1<page.rect.height*.50]
+    if not scale or len(labels)!=1:
+        return None
+
+    from pymupdf import Rect
+    label=labels[0]
+    _, thin, outline=_native_geometry(page)
+    segments=set((h,round(c,2),round(a,2),round(b,2)) for h,c,a,b in thin+outline)
+    bands=defaultdict(set)
+    for horizontal,coord,start,end in segments:
+        bands[horizontal,coord].add((start,end))
+
+    def close(a,b):
+        return abs(a-b)<=.65
+
+    def line(horizontal,coord,start,end):
+        return any(h==horizontal and close(c,coord) and close(a,start) and close(b,end)
+                   for h,c,a,b in segments)
+
+    def triplets(edges,start,end):
+        left=[(a,b) for a,b in edges if close(b,start)]
+        right=[(a,b) for a,b in edges if close(a,end)]
+        return [(a,d) for a,b in left for c,d in right]
+
+    results={}
+    sizes=sorted(round(v) for v in specs[0][1])
+    for (horizontal,y),edges in bands.items():
+        if not horizontal or not label.y0<=y<=label.y1+5:
+            continue
+        for x0,x1 in edges:
+            width=_short_segment_value(words,True,y,x0,x1,scale)
+            if width not in sizes or x1 >= label.x0:
+                continue
+            for slab_left,slab_right in triplets(edges,x0,x1):
+                if not 0 <= label.x0-slab_right <= 25:
+                    continue
+                xpos=_short_segment_value(words,True,y,slab_left,x0,scale)
+                tail_x=_short_segment_value(words,True,y,x1,slab_right,scale)
+                if xpos is None or tail_x is None:
+                    continue
+                for (is_horizontal,x),verticals in bands.items():
+                    if is_horizontal or not (slab_left-225<x<slab_left-10 or slab_right+10<x<slab_right+225):
+                        continue
+                    for y0,y1 in verticals:
+                        if not y+8<y0<y1<title.y0:
+                            continue
+                        height=_short_segment_value(words,False,x,y0,y1,scale)
+                        if height is None or height not in sizes or (height==width and sizes.count(width)<2):
+                            continue
+                        if not all((line(True,y0,x0,x1),line(True,y1,x0,x1),
+                                    line(False,x0,y0,y1),line(False,x1,y0,y1))):
+                            continue
+                        for slab_top,slab_bottom in triplets(verticals,y0,y1):
+                            if not y<slab_top<y0<y1<slab_bottom<title.y0:
+                                continue
+                            bottom=any(h and close(c,slab_bottom) and close(a,slab_left)
+                                       and b>=slab_right-(slab_right-slab_left)*.05 and b>x1
+                                       for h,c,a,b in segments)
+                            if not line(True,slab_top,slab_left,slab_right) or not bottom:
+                                continue
+                            ypos=_short_segment_value(words,False,x,slab_top,y0,scale)
+                            tail_y=_short_segment_value(words,False,x,y1,slab_bottom,scale)
+                            if ypos is not None and tail_y is not None:
+                                results[xpos,ypos,x0,y0,x1,y1]=(xpos,ypos,Rect(x0,y0,x1,y1))
+    return next(iter(results.values())) if len(results)==1 else None

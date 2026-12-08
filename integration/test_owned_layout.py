@@ -61,6 +61,25 @@ class OwnedLayout(unittest.TestCase):
                     self.assertIn('ATTACHMENT_2',text);self.assertNotIn('ATTACHMENT_0',text)
             finally:mbs_rapport.CHECKED,mbs_rapport.GEGEVENS=old
 
+    def test_detail_table_uses_the_newest_revision_and_explicit_status_wins(self):
+        for old,new,explicit,expected in (
+                ("Ter Goedkeuring","DEF",None,True),
+                ("Definitief","Ter Controle",None,False),
+                ("Ter Goedkeuring","DEF","CONCEPT",False),
+                ("Ter Goedkeuring","DEF","",False)):
+            with pymupdf.open() as doc:
+                page=doc.new_page(width=1190,height=842)
+                for x,y,text in ((651,715,"datum"),(711,715,"omschrijving"),
+                                 (1060,715,"getekend door"),(1062,770,"werknummer"),
+                                 (1062,800,"detailnummer"),(655,680,"02.12.2026"),
+                                 (655,700,"13.11.2026"),(711,680,new),(711,700,old)):
+                    page.insert_text((x,y),text,fontsize=9)
+                if explicit is not None:
+                    page.insert_text((920,770),"STATUS:",fontsize=9)
+                    if explicit:
+                        page.insert_text((975,770),explicit,fontsize=9)
+                self.assertEqual(status.lees_status(page)["ok"],expected,(old,new,explicit))
+
     def test_revision_legend_and_empty_cell_are_not_final(self):
         for value in ('','TER CONTROLE','NIET DEFINITIEF','CONCEPT'):
             with drawing(value,legend=True) as doc:self.assertFalse(status.lees_status(doc[0])['ok'])

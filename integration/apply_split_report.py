@@ -112,7 +112,7 @@ def apply(package):
 
     source = source.replace('if not hasattr(layout, "ARCHIVE_NOTICE") or not hasattr(split, "ARCHIVE_NOTICE"):',
                             'if not hasattr(layout, "clip_preframed_sheets") or not hasattr(split, "ARCHIVE_NOTICE"):')
-    if "clip_preframed_sheets(bron)" not in source:
+    if "clip_preframed_sheets(bron)" not in source and "append_detailed_drawing(doc, t" not in source:
         source = replace_once(source, "                        doc.insert_pdf(bron)\n",
             "                        from mbs_report_layout import clip_preframed_sheets\n"
             "                        clip_preframed_sheets(bron)\n"

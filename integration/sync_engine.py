@@ -80,6 +80,8 @@ def main():
     shutil.copy2(integration/'compare_server_revisions.py',package/'compare_server_revisions.py')
     shutil.copy2(integration/'ifc_reference.py',package/'mbs_ifc_reference.py')
     shutil.copy2(integration/'mbs_localchat_layout.py',package/'mbs_localchat_layout.py')
+    spec=importlib.util.spec_from_file_location('detail_dimension_hooks',integration/'apply_detail_dimensions.py')
+    detail_hooks=importlib.util.module_from_spec(spec);spec.loader.exec_module(detail_hooks);detail_hooks.apply(package)
     registered=json.loads(manifest.read_text(encoding='utf-8'));
     for name in ['mbs_document_markdown.py','legacy_doc_to_docx.ps1','mbs_position_checks.py','mbs_projected_dimensions.py','mbs_axis_evidence.py','mbs_untagged_dimensions.py','mbs_repeated_openings.py']:
         registered['sha256'][name]=hashlib.sha256((package/name).read_bytes()).hexdigest()
@@ -99,7 +101,7 @@ def main():
     registered['sha256']['fix_missing_pairs.py']=hashlib.sha256((package/'fix_missing_pairs.py').read_bytes()).hexdigest()
     registered['sha256']['compare_server_revisions.py']=hashlib.sha256((package/'compare_server_revisions.py').read_bytes()).hexdigest()
     registered['sha256']['mbs_ifc_reference.py']=hashlib.sha256((package/'mbs_ifc_reference.py').read_bytes()).hexdigest()
-    for name in ['mbs_vergelijk_pdf.py','mbs_report_layout.py','mbs_webapp.py','mbs_stamp_identity.py','mbs_rapport.py','mbs_split_report.py']:
+    for name in ['mbs_vergelijk_pdf.py','mbs_report_layout.py','mbs_webapp.py','mbs_stamp_identity.py','mbs_rapport.py','mbs_split_report.py','mbs_tekeningstatus.py','mbs_localchat_status.py']:
         if (package/name).is_file():registered['sha256'][name]=hashlib.sha256((package/name).read_bytes()).hexdigest()
     manifest.write_text(json.dumps(registered,indent=2)+'\n',encoding='utf-8')
     print('PASS: LocalChat owned engine manifest verified; bridge staged. Legacy installation was not read or changed.')
