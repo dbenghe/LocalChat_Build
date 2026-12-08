@@ -513,6 +513,26 @@ def apply(root):
                          **({"positiebewijs": r.positiebewijs} if r.positiebewijs is not None else {}),""")
         compile(edits[checker], str(checker), "exec")
     if 'soort == "productie_invoer"' in web.read_text(encoding="utf-8-sig"):
+        if '"productie_invoer_uitgebreid"' not in web.read_text(encoding="utf-8-sig"):
+            change(web, 'if soort == "productie_invoer":',
+                   'if soort in {"productie_invoer", "productie_invoer_uitgebreid"}:')
+            change(web, '                            info = generate(data.get("tekeningen", []), output)',
+                   """                            if soort == "productie_invoer_uitgebreid":
+                                from mbs_split_report import generate as generate_detailed
+                                info = generate_detailed(
+                                    mbs_rapport, data, target / "Controlerapport.pdf",
+                                    progress=voortgang)
+                            else:
+                                info = generate(data.get("tekeningen", []), output)""")
+            change(web, '{"algemeen", "productie", "productie_invoer"}',
+                   '{"algemeen", "productie", "productie_invoer", "productie_invoer_uitgebreid"}')
+            anchor = '      acties.push(actie("Open resultaten (checked)", openMap, false));'
+            change(root / "webapp/index.html", anchor,
+                   '      acties.push(actie("Uitgebreid rapport PDF_NOU", function () { maakRapport("productie_invoer_uitgebreid"); }, bezig || bezigUpload || !!(st.rapport && st.rapport.bezig) || !invoer.length));\n' + anchor)
+            anchor = '    ["Rapport genereren",'
+            change(root / "webapp/vendor/pdfcontrol-i18n.js", anchor,
+                   '    ["Uitgebreid rapport PDF_NOU", "Raport detaliat din PDF_NOU", "Informe detallado de PDF_NOU", "Szczegółowy raport z PDF_NOU", "Detailed report from PDF_NOU", "PDF_NOU ayrıntılı raporu"],\n' + anchor)
+            compile(edits[web], str(web), "exec")
         for path, text in edits.items():
             path.write_bytes(text.encode("utf-8"))
         return
@@ -573,3 +593,4 @@ def apply(root):
     compile(edits[web], str(web), "exec")
     for path, text in edits.items():
         path.write_bytes(text.encode("utf-8"))
+    apply(root)

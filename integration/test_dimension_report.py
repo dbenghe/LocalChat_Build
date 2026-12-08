@@ -111,6 +111,26 @@ with tempfile.TemporaryDirectory() as work:
         assert "S1: maat ontbreekt" in text
         assert first_page.get_drawings(), "the red outline must print without annotations"
         empty = root / "Geen_ontbrekende_maten.pdf"
+    import mbs_rapport
+    from mbs_split_report import generate as generate_detailed
+
+    detailed = generate_detailed(mbs_rapport, {"tekeningen": [
+        dict(rows[1], status="NIET_OK", bureau="MBS"),
+        dict(rows[0], status="CONTROLEREN", bureau="MBS", bevindingen=[review]),
+    ]}, root / "Controlerapport.pdf")
+    statuses = detailed["reports_by_status"]
+    for status, filename in (("NIET_OK", "F_V.pdf"), ("CONTROLEREN", "E_V.pdf")):
+        result = statuses[status]
+        assert result["tekeningen"] == result["bijgevoegde_tekeningen"] == 1
+        with pdf.open(result["pad"]) as document:
+            assert f"Controlerapport tekeningen - {status.replace('_', ' ')}" in document[0].get_text()
+            drawings = [p for p in document if "TITELBLOK" in p.get_text()]
+            assert len(drawings) == 1
+            text = drawings[0].get_text()
+            assert filename in text and "ARTIKELRENVOOI" in text
+            assert ("S1: maat ontbreekt" in text) == (status == "NIET_OK")
+            assert "Y-maat controleren" not in text and not list(drawings[0].annots() or ())
+    assert first.read_bytes() == before
     clean = report.generate(rows[:1], empty)
     assert clean["tekeningen"] == 0 and clean["bevestigde_bevindingen"] == 0
     with pdf.open(empty) as summary:

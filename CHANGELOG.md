@@ -1,3 +1,8 @@
+## 1.33.38 — Uitgebreid rapport vanuit PDF_NOU
+
+- Voeg een afzonderlijke actie toe voor de uitgebreide rapporten CONTROLEREN en NIET OK, met tabellen, toelichtingen en volledige tekeningen.
+- Druk bevestigde ontbrekende maten af bij de onderdelen in de uitgebreide bijlagen. Het korte productiecontrolerapport blijft afzonderlijk beschikbaar.
+
 ## 1.33.37 — Bevestigde maten in LocalChat-taken
 
 - Neem het lokale maatregister op in de geverifieerde PDFCONTROL-taakkopie, zodat de productiecontrole de bevestigde maten op de tekening afdrukt.

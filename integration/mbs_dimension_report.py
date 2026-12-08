@@ -290,6 +290,31 @@ def _clean_sheet(page, records, name, counts, archived):
     return details
 
 
+def append_detailed_drawing(report, drawing, archived=False):
+    """Attach the full sheet and print only confirmed missing dimension labels."""
+    records = _records(drawing)
+    filename = drawing["bestand"]
+    name = f"Project {drawing.get('project') or 'onbekend'} | {filename}"
+    with fitz.open(drawing.get("uitvoer") or "") as source:
+        if not len(source):
+            raise ValueError("Volledig bronblad niet beschikbaar")
+        layout.clip_preframed_sheets(source)
+        for page in source:
+            details = _clean_sheet(page, records, name, Counter(), archived)
+            if details is False:
+                # Legacy attachments may not contain a separate, clean drawing form.
+                # Preserve their page content and list any confirmed measures separately.
+                details = sorted({_finding_key(item["code"], item["artikel"],
+                                               item.get("tekst") or item.get("melding") or "")
+                                  for item in records})
+            number = len(report) + 1
+            report.insert_pdf(source, from_page=page.number, to_page=page.number, annots=False)
+            if details:
+                layout._legend(report, [dict(article=article, severity="MAAT ONTBREEKT",
+                                             message=message, file=filename, page=number)
+                                        for _, article, message in details])
+
+
 def generate(drawings, output, archived=False):
     """Return drawings with confirmed missing dimensions, or a zero-findings summary."""
     output = Path(output)

@@ -117,6 +117,14 @@ def apply(package):
             "                        from mbs_report_layout import clip_preframed_sheets\n"
             "                        clip_preframed_sheets(bron)\n"
             "                        doc.insert_pdf(bron)\n")
+    if "append_detailed_drawing(doc, t" not in source:
+        source = replace_once(source, """                    with fitz.open(pad) as bron:
+                        from mbs_report_layout import clip_preframed_sheets
+                        clip_preframed_sheets(bron)
+                        doc.insert_pdf(bron)
+""", """                    from mbs_dimension_report import append_detailed_drawing
+                    append_detailed_drawing(doc, t, archived=data.get("archief") is True)
+""")
     ast.parse(source)
     shutil.copy2(Path(__file__).with_name("split_report.py"), package / "mbs_split_report.py")
     data = (source.replace("\n", "\r\n") if b"\r\n" in raw else source).encode("utf-8")
