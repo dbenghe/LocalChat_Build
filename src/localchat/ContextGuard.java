@@ -67,6 +67,12 @@ final class ContextGuard {
         if(requestRaw>0 && usage.input()>=0){anchorInput=usage.input();anchorSourceCount=requestSourceCount;anchorMemory=requestMemory;double observed=usage.input()/(double)requestRaw*1.10;
             if(observed>scale){scale=Math.min(8,observed);ui.calibration(scale);}}
     }
+    // Native Codex reports cumulative consumption separately from the input of its last inference.
+    void observeNative(long input){
+        if(input<0)return;
+        anchorInput=input;anchorSourceCount=requestSourceCount;anchorMemory=requestMemory;
+    }
+    void resetAnchor(){anchorInput=-1;anchorMemory=null;}
     private List<ChatClient.Message> visual=List.of();
     static List<ChatClient.Message> visualPairs(List<ChatClient.Message> active,int user){
         List<ChatClient.Message> kept=List.of();

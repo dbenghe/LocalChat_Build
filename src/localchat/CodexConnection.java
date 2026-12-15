@@ -32,6 +32,8 @@ final class CodexConnection implements AutoCloseable {
     private final Map<String,Object> disabledMcp=new LinkedHashMap<>();
     private final Set<String> offered=new HashSet<>(), delivered=new HashSet<>(), emittedItems=new HashSet<>();
     private TokenUsage total=TokenUsage.UNKNOWN, reported=TokenUsage.UNKNOWN;
+    private long contextInput=-1;
+    long contextInput(){return contextInput;}
     private static final Object END=new Object();
 
     CodexConnection() throws IOException {this(command());}
@@ -139,6 +141,7 @@ final class CodexConnection implements AutoCloseable {
         return chat(model,system,history,tools,listener,usage,timeout,NativeAccess.READ_ONLY);
     }
     ChatClient.Reply chat(String model,String system,List<ChatClient.Message> history,List<ChatClient.ToolSpec> tools,ChatClient.Listener listener,Consumer<TokenUsage> usage,IntSupplier timeout,NativeAccess access)throws IOException{
+        contextInput=-1;
         callDeadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(timeout.getAsInt());
         if(threadId==null){
             requireChatGpt();for(var spec:tools)offered.add(spec.name);
@@ -165,7 +168,15 @@ final class CodexConnection implements AutoCloseable {
             if(!threadId.equals(Json.str(params,"threadId")))continue;
             if("item/agentMessage/delta".equals(method)){String item=Json.str(params,"itemId");if(item!=null)emittedItems.add(item);String delta=Objects.toString(Json.str(params,"delta"),"");text.append(delta);listener.onText(delta);}
             if("item/completed".equals(method)&&"agentMessage".equals(Json.str(params,"item","type"))){String item=Json.str(params,"item","id");if(item!=null&&emittedItems.add(item)){String full=Objects.toString(Json.str(params,"item","text"),"");text.append(full);listener.onText(full);}}
-            if("thread/tokenUsage/updated".equals(method)){CodexMetadata.observe(model,ModelInfo.first(Json.get(params,"tokenUsage"),"modelContextWindow"));Object value=Json.get(params,"tokenUsage","total");total=new TokenUsage(TokenUsage.number(value,"inputTokens",-1),TokenUsage.number(value,"outputTokens",-1),TokenUsage.number(value,"cachedInputTokens",0),TokenUsage.number(value,"cacheWriteInputTokens",0),Json.get(value,"inputTokens")!=null&&Json.get(value,"outputTokens")!=null,TokenUsage.number(value,"reasoningOutputTokens",0));}
+            if("thread/tokenUsage/updated".equals(method)){
+                Object usageUpdate=Json.get(params,"tokenUsage");
+                CodexMetadata.observe(model,ModelInfo.first(usageUpdate,"modelContextWindow"));
+                Object last=Json.get(usageUpdate,"last");
+                long input=TokenUsage.number(last,"inputTokens",-1);
+                if(input>=0)contextInput=input;
+                Object value=Json.get(usageUpdate,"total");
+                total=new TokenUsage(TokenUsage.number(value,"inputTokens",-1),TokenUsage.number(value,"outputTokens",-1),TokenUsage.number(value,"cachedInputTokens",0),TokenUsage.number(value,"cacheWriteInputTokens",0),Json.get(value,"inputTokens")!=null&&Json.get(value,"outputTokens")!=null,TokenUsage.number(value,"reasoningOutputTokens",0));
+            }
             if("turn/completed".equals(method)){usage.accept(deltaUsage());String status=Json.str(params,"turn","status");if(!"completed".equals(status))throw new IOException("Codex: "+status+"; "+safeError(Json.get(params,"turn","error")));close();return new ChatClient.Reply(text.toString(),List.of(),"stop");}
         }
     }

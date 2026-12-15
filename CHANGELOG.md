@@ -1,3 +1,8 @@
+## 1.33.42 — Context bij Codex-gereedschappen
+
+- Gebruik voor de contextgrens de laatste Codex-aanvraag. De cumulatieve tokenstatistiek blijft beschikbaar voor het verbruik.
+- Hervat na automatische compactatie in een nieuwe Codex-thread met de compacte context en behoud de volledige gespreksgeschiedenis. Negeer eerder opgeslagen Codex-schattingen die op cumulatief verbruik waren gebaseerd.
+
 ## 1.33.41 — Lokale projectverwerking bij onbereikbare server
 
 - Gebruik de expliciet opgegeven fabriek voor lokale controles wanneer de bijbehorende serverlocatie niet bereikbaar is. Bevestig de projectmap voordat bestanden op de server worden geplaatst.

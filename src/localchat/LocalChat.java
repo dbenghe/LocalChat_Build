@@ -1790,7 +1790,7 @@ public final class LocalChat extends JFrame {
         turn.rawBaseCount=history.size();turn.viewBaseCount=base.size();
         turn.guard=new ContextGuard(maximum,budget,sessionState.autoCompact,sessionState.autoThreshold,contextScale());ensureSession();turn.guard.checkpointDirectory=CompactionCheckpoint.directory(appDir,conversationFile,contextProfile()+"/auto/"+sessionState.contextMode);turn.guard.requestContext=volatileContext;turn.guard.reduction=reducedHistory.count();turn.guard.projectMode=useTools;turn.guard.reasoningReserve=reasoningReserve;turn.guard.outputCap=(int)Math.min(Integer.MAX_VALUE,responseOutputLimit());turn.agent.guard(turn.guard);
         final String guardProfile=contextProfile();
-        if(sessionState.contextAnchorInput>=0 && sessionState.contextAnchorProfile.equals(guardProfile) && sessionState.contextAnchorSignature.equals(ContextGuard.signature(system,volatileContext,turn.agent.specs(),reducedHistory.count())) && sessionState.contextAnchorThrough==sessionState.memory.through){
+        if(p!=Provider.CODEX && sessionState.contextAnchorInput>=0 && sessionState.contextAnchorProfile.equals(guardProfile) && sessionState.contextAnchorSignature.equals(ContextGuard.signature(system,volatileContext,turn.agent.specs(),reducedHistory.count())) && sessionState.contextAnchorThrough==sessionState.memory.through){
             int prefix=sessionState.memory.summary.isBlank()?0:1+(sessionState.memory.question.isEmpty()?0:1);
             int anchorIndex=prefix+sessionState.contextAnchorCount-sessionState.memory.through;
             if(anchorIndex>=0 && anchorIndex<=base.size())turn.guard.seed(sessionState.contextAnchorInput,anchorIndex);
@@ -1939,7 +1939,7 @@ public final class LocalChat extends JFrame {
         final boolean[] changed={false};try{SwingUtilities.invokeAndWait(()->changed[0]=turn.done || !input.getText().isEmpty() || !sessionState.draftAttachments.isEmpty());}catch(Exception e){throw new ContextGuard.Declined(java.util.Objects.toString(e.getMessage(),e.toString()));}
         if(changed[0])throw new ContextGuard.Declined(t("Mesajul a fost modificat in timpul compactarii. Verifica ciorna inainte de trimitere."));
     }
-    private double contextScale(){try{double value=Double.parseDouble(config.getProperty(contextProfile()+".tokenScale","1.25"));return Double.isFinite(value)?Math.max(1,Math.min(8,value)):1.25;}catch(RuntimeException e){return 1.25;}}
+    private double contextScale(){if(shownProvider==Provider.CODEX)return 1.25;try{double value=Double.parseDouble(config.getProperty(contextProfile()+".tokenScale","1.25"));return Double.isFinite(value)?Math.max(1,Math.min(8,value)):1.25;}catch(RuntimeException e){return 1.25;}}
     private void applyGuardMemory(Turn turn,boolean removed){
         if(turn.guard==null)return;
         ContextGuard guard=turn.guard;

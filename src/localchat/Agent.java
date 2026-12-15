@@ -142,8 +142,18 @@ final class Agent {
             final List<ChatClient.ToolSpec> specs=specs(); // recomputed per step: localchat_enable_tools takes effect on the next request
             final List<ChatClient.ToolSpec> requestSpecs=limitFinal||discoveryFinal?List.of():interactionFailures==0?specs:interactionFailures==1?List.of(ComposerAssist.spec()):List.of();
             String effectiveSystem=system+(protocolRepairs>0?ToolProtocol.REPAIR:"")+(interactionFailures>0?INTERACTION_REPAIR:"")+(interactionFailures>1?INTERACTION_TEXT:"")+(discoveryRepairs>0?DISCOVERY_REPAIR+discoveryHint:"")+(hostResultRepairs>0?HostResultRecovery.INSTRUCTION:"")+(discoveryFinal?DISCOVERY_TEXT:"")+(limitFinal?STEP_LIMIT_TEXT:"");
-            client.retainToolResult(conversation); // Native RPC result must survive the request-only view below.
-            if(guard!=null){conversation=guard.prepare(p,url,key,model,effectiveSystem,conversation,requestSpecs,step,ui);client.outputLimit(guard.outputLimit());if(guard.compactions!=seenCompactions){seenCompactions=guard.compactions;loopGuard.afterCompaction();}}
+            boolean nativeCodex=p==Provider.CODEX;
+            client.retainToolResult(conversation);
+            if(guard!=null){
+                if(nativeCodex&&!client.continuingNative(model,effectiveSystem,requestSpecs))guard.resetAnchor();
+                conversation=guard.prepare(p,url,key,model,effectiveSystem,conversation,requestSpecs,step,ui);
+                client.outputLimit(guard.outputLimit());
+                if(guard.compactions!=seenCompactions){
+                    seenCompactions=guard.compactions;loopGuard.afterCompaction();
+                    // A native continuation accepts only its pending result, so apply the compacted view in a fresh thread.
+                    if(nativeCodex){client.closeNative();guard.resetAnchor();}
+                }
+            }
             if(cancelled)return;
             ChatClient.Reply reply;
             try{reply=InferenceRetry.chat(client,p,url,key,model,effectiveSystem,conversation,requestSpecs,stream,new ChatClient.Listener(){
@@ -151,11 +161,12 @@ final class Agent {
                 public void onReasoning(String delta){ui.reasoning(delta);}
             },new InferenceRetry.Hooks(){
                 public void before(String s,List<ChatClient.Message> messages)throws IOException{ui.request(s,messages,requestSpecs);}
-                public void usage(TokenUsage usage){if(guard!=null)guard.observe(usage,ui);ui.usage(usage);}
+                public void usage(TokenUsage usage){if(guard!=null&&!nativeCodex)guard.observe(usage,ui);ui.usage(usage);}
                 public boolean cancelled(){return cancelled;}
                 public void retry(int next,int total,int status){ui.retry(false,next,total,status);}
             });}catch(IOException failed){if(!limitFinal)throw failed;if(!cancelled)stepLimitFallback(base,ui);return;}
             if (cancelled) return;
+            if(guard!=null&&nativeCodex)guard.observeNative(client.nativeContextInput());
             synchronized (added) {
                 if (!reply.text.isEmpty() || !reply.calls.isEmpty()) {
                     added.add(ChatClient.Message.assistant(reply.text, reply.calls, label));

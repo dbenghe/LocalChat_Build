@@ -53,7 +53,8 @@ public final class CodexConnectionTest {
    history.add(ChatClient.Message.toolResult(first.calls.get(0).id,"RESULT_ONE",false).withImages(refs));c.retainToolResult(history);
    var answer=c.chat("test-model","system",List.of(ChatClient.Message.user("compacted question")),tools,v->{},u->{},()->5000);check(answer.text.equals("AFTER"),"native page image survives compaction with exact result");
   }
-  compactedAgent();
+  compactedAgent(false);
+  compactedAgent(true);
   ui();
   java.util.concurrent.atomic.AtomicInteger created=new java.util.concurrent.atomic.AtomicInteger();
   ChatClient reused=new ChatClient(()->{created.incrementAndGet();try{return peer("normal");}catch(Exception e){throw new IOException(e);}});
@@ -69,18 +70,28 @@ public final class CodexConnectionTest {
   for(String lang:I18n.CODES)for(String key:List.of("Foloseste sesiunea Codex","Conectarea Codex a esuat: {0}","Codex conectat. Autentificarea ramane gestionata de Codex."))check(I18n.keys(lang).contains(key),"translation "+lang);
   System.out.println("CodexConnectionTest: "+checks+" checks passed");
  }
- static void compactedAgent()throws Exception{
-  Path root=Files.createDirectories(Path.of(System.getProperty("localchat.home"),"compacted-agent"));
+ static void compactedAgent(boolean rotate)throws Exception{
+  Path root=Files.createDirectories(Path.of(System.getProperty("localchat.home"),"compacted-agent-"+rotate));
   var host=CodexPermissionTest.tools(root,false,new java.util.concurrent.atomic.AtomicInteger());
-  Agent agent=new Agent(host);ChatClient client=new ChatClient(()->{try{return peer("agentcompacted");}catch(Exception e){throw new IOException(e);}});client.nativeAccess(host.nativeAccess());
+  var threads=new java.util.concurrent.atomic.AtomicInteger();
+  Agent agent=new Agent(host);ChatClient client=new ChatClient(()->{try{return peer(threads.getAndIncrement()==0?"agentcompacted":"agentresumed");}catch(Exception e){throw new IOException(e);}});client.nativeAccess(host.nativeAccess());
   var field=Agent.class.getDeclaredField("client");field.setAccessible(true);field.set(agent,client);
-  ContextGuard guard=new ContextGuard(500000,1024,false,70,1.25);agent.guard(guard);
+  ContextGuard guard=new ContextGuard(131072,1024,true,80,1.25);agent.guard(guard);
+  var billed=new java.util.concurrent.atomic.AtomicLong();
   var latest=new java.util.concurrent.atomic.AtomicReference<List<ChatClient.Message>>();var count=new java.util.concurrent.atomic.AtomicInteger();StringBuilder visible=new StringBuilder();
   agent.run(Provider.CODEX,CodexConnection.ROUTE,"","test-model","test","system",List.of(ChatClient.Message.user("write synthetic proof")),true,new Agent.Ui(){
    public void text(String v){visible.append(v);}public void step(){}public void toolStarted(ChatClient.ToolCall c){count.incrementAndGet();}
    public void context(List<ChatClient.Message> messages){latest.set(messages);}
-   public void toolFinished(ChatClient.ToolCall c,Tools.Result result){check(!result.isError,"host write completed before compaction");guard.memory=new ContextGuard.Memory("Host write confirmed",latest.get().size(),"write synthetic proof",List.of());}
+   public void usage(TokenUsage usage){if(usage.complete())billed.addAndGet(usage.input());}
+   public void compactRequest(String s,List<ChatClient.Message> m,int f,int t){throw new AssertionError("Cumulative consumption triggered compaction");}
+   public void toolFinished(ChatClient.ToolCall c,Tools.Result result){
+    check(!result.isError,"host write completed");
+    check(guard.anchorInput==16000&&guard.scale==1.25,"native anchor is the last input, not cumulative billing");
+    if(rotate){guard.memory=new ContextGuard.Memory("Host write confirmed",latest.get().size(),"write synthetic proof",List.of());guard.compactions++;}
+   }
   });
+  check(threads.get()==(rotate?2:1),"only an applied compaction rotates the native thread");
+  check(billed.get()>=245000,"cumulative billing is retained separately");
   check(count.get()==1,"compaction does not replay write");check(Files.readString(root.resolve("Output/proof.txt")).equals("RESULT_ONE"),"actual file unchanged after result delivery");
   check(visible.toString().equals("AFTER"),"Agent resumes to final after compacted view");check(agent.collect("","test").stream().filter(m->m.role.equals("tool")).count()==1,"original result remains archived once");
  }
@@ -98,6 +109,7 @@ public final class CodexConnectionTest {
  static void event(String method,Object v){emit(Json.obj("method",method,"params",v));}
  static void delta(String v){event("item/agentMessage/delta",Json.obj("threadId","thread1","delta",v));}
  static void usage(int in,int out){event("thread/tokenUsage/updated",Json.obj("threadId","thread1","tokenUsage",Json.obj("total",Json.obj("inputTokens",in,"outputTokens",out))));}
+ static void nativeUsage(int total,int last){event("thread/tokenUsage/updated",Json.obj("threadId","thread1","tokenUsage",Json.obj("total",Json.obj("inputTokens",total,"outputTokens",12),"last",Json.obj("inputTokens",last,"outputTokens",4))));}
  static void done(String status){event("turn/completed",Json.obj("threadId","thread1","turn",Json.obj("status",status,"error",status.equals("completed")?null:Json.obj("message","fixture failure"))));}
  static void call(long id,String name,String ns){emit(Json.obj("id",id,"method","item/tool/call","params",Json.obj("threadId","thread1","turnId","turn1","callId",name,"tool","probe","namespace",ns,"arguments",Json.obj("value","OK"))));}
  static void fixture(String mode,String[] args)throws Exception{
@@ -109,8 +121,8 @@ public final class CodexConnectionTest {
     case "config/read"->result(id,Json.obj("config",Json.obj("mcp_servers",Json.obj("external",Json.obj("enabled",true)))));
     case "account/read"->result(id,Json.obj("account",Json.obj("type",mode.equals("apikey")?"apiKey":"chatgpt")));
     case "model/list"->result(id,Json.obj("data",List.of(Json.obj("id","test-model","inputModalities",List.of("text","image"),"supportedReasoningEfforts",List.of("low"))),"nextCursor",null));
-    case "thread/start"->{if(!Boolean.FALSE.equals(Json.get(params,"config","mcp_servers","external","enabled")))throw new AssertionError("inherited MCP enabled");if(!((mode.equals("guarded")||mode.equals("agentcompacted"))?"workspace-write":"read-only").equals(Json.str(params,"sandbox"))||!"never".equals(Json.str(params,"approvalPolicy"))||!Boolean.TRUE.equals(Json.get(params,"ephemeral"))||!Boolean.FALSE.equals(Json.get(params,"allowProviderModelFallback")))throw new AssertionError("unsafe thread");if(mode.equals("guarded")){Object roots=Json.get(params,"runtimeWorkspaceRoots");if(!(roots instanceof List<?> list)||list.size()!=1||!roots.equals(Json.get(params,"config","sandbox_workspace_write","writable_roots"))||!Boolean.FALSE.equals(Json.get(params,"config","sandbox_workspace_write","network_access")))throw new AssertionError("guarded roots mismatch");}if(mode.equals("normal")&&!((List<?>)Json.get(params,"dynamicTools")).isEmpty())throw new AssertionError("Normal leaked tools");result(id,Json.obj("thread",Json.obj("id","thread1"),"model",mode.equals("wrongmodel")?"other":"test-model","modelProvider",mode.equals("wrongroute")?"other":"openai"));}
-    case "turn/start"->{result(id,Json.obj("turn",Json.obj("id","turn1")));if(mode.equals("wait"))continue;if(mode.equals("agentcompacted")){emit(Json.obj("id",900,"method","item/tool/call","params",Json.obj("threadId","thread1","callId","write1","namespace","localchat","tool","write_file","arguments",Json.obj("path","Output/proof.txt","content","RESULT_ONE"))));continue;}if(mode.equals("fullmessage")||mode.equals("streamedcompleted")){if(mode.equals("streamedcompleted"))event("item/agentMessage/delta",Json.obj("threadId","thread1","itemId","full","delta","FULL"));event("item/completed",Json.obj("threadId","thread1","item",Json.obj("type","agentMessage","id","full","text","FULL")));done("completed");continue;}if(mode.equals("eof"))return;if(mode.equals("failure")){done("failed");continue;}if(mode.equals("guarded")){Object roots=Json.get(params,"input");delta("GUARDED_OK");done("completed");continue;}if(mode.equals("normal")){delta("NORMAL_OK");done("completed");continue;}usage(10,2);delta("BEFORE");if(mode.equals("foreign"))call(899,"foreign","other");call(900,"call1","localchat");if(mode.equals("queued"))call(901,"call2","localchat");}
+    case "thread/start"->{if(!Boolean.FALSE.equals(Json.get(params,"config","mcp_servers","external","enabled")))throw new AssertionError("inherited MCP enabled");if(!((mode.equals("guarded")||mode.equals("agentcompacted")||mode.equals("agentresumed"))?"workspace-write":"read-only").equals(Json.str(params,"sandbox"))||!"never".equals(Json.str(params,"approvalPolicy"))||!Boolean.TRUE.equals(Json.get(params,"ephemeral"))||!Boolean.FALSE.equals(Json.get(params,"allowProviderModelFallback")))throw new AssertionError("unsafe thread");if(mode.equals("guarded")){Object roots=Json.get(params,"runtimeWorkspaceRoots");if(!(roots instanceof List<?> list)||list.size()!=1||!roots.equals(Json.get(params,"config","sandbox_workspace_write","writable_roots"))||!Boolean.FALSE.equals(Json.get(params,"config","sandbox_workspace_write","network_access")))throw new AssertionError("guarded roots mismatch");}if(mode.equals("normal")&&!((List<?>)Json.get(params,"dynamicTools")).isEmpty())throw new AssertionError("Normal leaked tools");result(id,Json.obj("thread",Json.obj("id","thread1"),"model",mode.equals("wrongmodel")?"other":"test-model","modelProvider",mode.equals("wrongroute")?"other":"openai"));}
+    case "turn/start"->{result(id,Json.obj("turn",Json.obj("id","turn1")));if(mode.equals("wait"))continue;if(mode.equals("agentresumed")){String input=Json.write(Json.get(params,"input"));if(!input.contains("Host write confirmed")||!input.contains("write synthetic proof"))throw new AssertionError("compacted context not delivered");delta("AFTER");done("completed");continue;}if(mode.equals("agentcompacted")){nativeUsage(245000,16000);emit(Json.obj("id",900,"method","item/tool/call","params",Json.obj("threadId","thread1","callId","write1","namespace","localchat","tool","write_file","arguments",Json.obj("path","Output/proof.txt","content","RESULT_ONE"))));continue;}if(mode.equals("fullmessage")||mode.equals("streamedcompleted")){if(mode.equals("streamedcompleted"))event("item/agentMessage/delta",Json.obj("threadId","thread1","itemId","full","delta","FULL"));event("item/completed",Json.obj("threadId","thread1","item",Json.obj("type","agentMessage","id","full","text","FULL")));done("completed");continue;}if(mode.equals("eof"))return;if(mode.equals("failure")){done("failed");continue;}if(mode.equals("guarded")){Object roots=Json.get(params,"input");delta("GUARDED_OK");done("completed");continue;}if(mode.equals("normal")){delta("NORMAL_OK");done("completed");continue;}usage(10,2);delta("BEFORE");if(mode.equals("foreign"))call(899,"foreign","other");call(900,"call1","localchat");if(mode.equals("queued"))call(901,"call2","localchat");}
     default->emit(Json.obj("id",id,"error",Json.obj("message","unexpected method")));
    }
   }}

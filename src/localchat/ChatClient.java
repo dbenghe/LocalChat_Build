@@ -157,6 +157,10 @@ final class ChatClient {
     ChatClient(NativeFactory factory){nativeFactory=factory;}
     private volatile CodexConnection codex;
     private String codexSignature="";
+    private long nativeContextInput=-1;
+    long nativeContextInput(){return nativeContextInput;}
+    private String nativeSignature(String model,String system,List<ToolSpec> tools){return ModelCatalog.hash(model+system+nativeAccess+Json.write(CodexConnection.specs(tools)));}
+    boolean continuingNative(String model,String system,List<ToolSpec> tools){return codex!=null&&codexSignature.equals(nativeSignature(model,system,tools));}
     private CodexConnection.NativeAccess nativeAccess=CodexConnection.NativeAccess.READ_ONLY;
     void nativeAccess(CodexConnection.NativeAccess access){nativeAccess=java.util.Objects.requireNonNull(access);}
     void retainToolResult(List<Message> history){CodexConnection connection=codex;if(connection!=null)connection.retainToolResult(history);}
@@ -218,7 +222,7 @@ final class ChatClient {
         lastUsage = TokenUsage.UNKNOWN;
         if(p==Provider.CODEX){
             if(cancelled)throw new java.io.InterruptedIOException("Cancelled");
-            try{String signature=ModelCatalog.hash(model+system+nativeAccess+Json.write(CodexConnection.specs(tools)));if(!signature.equals(codexSignature)){closeNative();codexSignature=signature;}if(codex==null)codex=nativeFactory.create();if(cancelled){closeNative();throw new java.io.InterruptedIOException("Cancelled");}Reply reply=codex.chat(model,system,history,tools,listener,u->lastUsage=u,()->{try{return remainingMillis();}catch(java.net.SocketTimeoutException error){return 1;}},nativeAccess);if(reply.calls.isEmpty())closeNative();return reply;}catch(IOException|RuntimeException error){closeNative();throw error;}
+            try{nativeContextInput=-1;String signature=nativeSignature(model,system,tools);if(!signature.equals(codexSignature)){closeNative();codexSignature=signature;}if(codex==null)codex=nativeFactory.create();CodexConnection connection=codex;if(connection==null||cancelled){closeNative();throw new java.io.InterruptedIOException("Cancelled");}Reply reply=connection.chat(model,system,history,tools,listener,u->lastUsage=u,()->{try{return remainingMillis();}catch(java.net.SocketTimeoutException error){return 1;}},nativeAccess);nativeContextInput=connection.contextInput();if(reply.calls.isEmpty())closeNative();return reply;}catch(IOException|RuntimeException error){closeNative();throw error;}
         }
         if(p==Provider.CHATGPT)return chatGpt(model,system,history,tools,apiKey,listener);
         boolean anthropic = p.format == Provider.Format.ANTHROPIC;
