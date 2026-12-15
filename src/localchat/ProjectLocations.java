@@ -32,6 +32,12 @@ final class ProjectLocations {
  }
  static boolean factoryHint(String text){return Pattern.compile("(?iu)(?<![\\p{L}])(soest|alphen|veenoord|lelystad|vianen|cascobouw)(?![\\p{L}])").matcher(text).find();}
  static boolean mentionsRoot(Result result,String text){if(factoryHint(text))return true;String lower=text.toLowerCase(Locale.ROOT);return result.choices().stream().anyMatch(m->lower.contains(m.root.path.toLowerCase(Locale.ROOT))||!m.root.factory.isBlank()&&Pattern.compile("(?iu)(?<![\\p{L}])"+Pattern.quote(m.root.factory)+"(?![\\p{L}])").matcher(text).find());}
+ static Match explicitOffline(Result result,List<Root> configured,String text){
+  List<Root> named=configured.stream().filter(root->!root.factory.isBlank()&&Pattern.compile("(?iu)(?<![\\p{L}])"+Pattern.quote(root.factory)+"(?![\\p{L}])").matcher(text).find()).toList();
+  if(named.size()!=1)return null;
+  Root root=named.get(0);
+  return result.unavailable.stream().anyMatch(path->path.equalsIgnoreCase(root.path))?new Match(root,""):null;
+ }
  static Match explicit(Result result,String text){String lower=text.toLowerCase(Locale.ROOT);List<Match> choices=result.choices().stream().filter(m->lower.contains(m.folder.toLowerCase(Locale.ROOT))&&!m.folder.isBlank()||lower.contains(m.root.path.toLowerCase(Locale.ROOT))||!m.root.factory.isBlank()&&Pattern.compile("(?iu)(?<![\\p{L}])"+Pattern.quote(m.root.factory)+"(?![\\p{L}])").matcher(text).find()).toList();if(choices.size()!=1)return null;Match match=choices.get(0);if(factoryHint(text)&&!match.root.factory.isBlank()&&!Pattern.compile("(?iu)(?<![\\p{L}])"+Pattern.quote(match.root.factory)+"(?![\\p{L}])").matcher(text).find())return null;return match;}
  static String describe(Object config){return Json.write(roots(config).stream().map(root->Json.obj("factory",root.factory,"path",root.path)).toList());}
  static Match selected(Result result,String root,String folder){return result.choices().stream().filter(m->m.root.path.equalsIgnoreCase(root)&&m.folder.equalsIgnoreCase(folder)).findFirst().orElse(null);}

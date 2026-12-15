@@ -44,6 +44,34 @@ public final class ProjectLocationsTest {
    NormalModeTest.ask(rememberedApp[0],"Continua proiectul 507045 de la comparatia listelor Soest si Veenoord.");
    FeatureTest.edt(()->{check(server.requests.size()==1&&!FeatureTest.<ComposerAssist>field(rememberedApp[0],"composerAssist").waiting(),"confirmed factory survives a new comparison and memory without another card");rememberedApp[0].dispose();});
   }
+  var localResponse=FeatureTest.json(FeatureTest.answer("Local checks completed",20,5));
+  try(var server=new FeatureTest.Server(localResponse,localResponse,localResponse,localResponse)){
+   Path offlineSoest=home.resolve("offline-soest");
+   String prompt="Am pus un proiect nou: 506441, in Downloads\\PRODUCTIE. Foloseste skillul productie-projecten, citeste regulile salvate si proceseaza-l complet de la zero,CREAZA FOLDERELE STANDARD PE SERVER SI FISIERELE NECESARE FIECARE LA LOCUL LUI , IAR  lista de import VERIFICA DCA ARE ARTICOLELE LCONFORM LISTELOR DIN FABRICA SOEST SI Hoofdregel ALTFEL CERE.";
+   FeatureTest.edt(()->{
+    app[0]=AttachmentTest.window(home.resolve("offline-app"),server.url());
+    configure(app[0],config(offlineSoest,b));
+   });
+   NormalModeTest.ask(app[0],prompt);
+   FeatureTest.edt(()->{
+    var state=AttachmentTest.state(app[0]);
+    check(server.requests.size()==1&&!FeatureTest.<ComposerAssist>field(app[0],"composerAssist").waiting(),"explicit Soest unlocks local processing when the server is offline");
+    check(state.factoryName.equals("soest")&&state.factoryFolder.isBlank(),"factory is retained without claiming a server folder");
+    String wire=Json.write(server.requests.get(0));
+    check(wire.contains("server project folder not yet verified")&&wire.contains("Before any server write, verify the exact project folder"),"model receives the server prerequisite");
+    check(NormalModeTest.history(app[0]).stream().anyMatch(m->m.role.equals("user")&&m.content.equals(prompt)),"user prompt stays intact");
+   });
+   NormalModeTest.ask(app[0],"Continua proiectul 506441.");
+   FeatureTest.edt(()->check(server.requests.size()==2&&!FeatureTest.<ComposerAssist>field(app[0],"composerAssist").waiting(),"offline factory retained on follow-up"));
+   NormalModeTest.ask(app[0],"Compara acum si catalogul Veenoord.");
+   FeatureTest.edt(()->check(server.requests.size()==3&&AttachmentTest.state(app[0]).factoryName.equals("soest"),"catalogue comparison cannot change saved offline factory"));
+   Path restored=Files.createDirectories(offlineSoest.resolve("506441_Restored"));
+   NormalModeTest.ask(app[0],"Continua proiectul 506441 si verifica serverul.");
+   FeatureTest.edt(()->{
+    check(server.requests.size()==4&&AttachmentTest.state(app[0]).factoryFolder.equals(restored.toString()),"next request discovers the exact path when server returns");
+    app[0].dispose();
+   });
+  }
   for(String language:I18n.CODES){I18n.setLanguage(language);check(ProjectLocations.question(result).message().contains("507045"),"localized factory question "+language);}
   System.out.println("PASS: "+checks+" factory preflight checks; duplicate IDs, root errors, no guessing, explicit choices, persistence, Stop and Normal isolation");System.exit(0);
  }

@@ -1,3 +1,8 @@
+## 1.33.41 — Lokale projectverwerking bij onbereikbare server
+
+- Gebruik de expliciet opgegeven fabriek voor lokale controles wanneer de bijbehorende serverlocatie niet bereikbaar is. Bevestig de projectmap voordat bestanden op de server worden geplaatst.
+- Maak gevraagde standaardmappen met de bestandsfuncties en vraag ontbrekende Hoofdregel per groep nadat de onafhankelijke controles zijn uitgevoerd.
+
 ## 1.33.40 — Productierapport veilig opslaan
 
 - Maak de uitvoermap aan wanneer het productierapport gereed is. Bewaar het PDF-bestand via een tijdelijk bestand in dezelfde map en herstel een verdwenen uitvoermap met één nieuwe poging.

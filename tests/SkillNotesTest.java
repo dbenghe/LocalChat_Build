@@ -28,7 +28,7 @@ public final class SkillNotesTest {
         check(note.indexOf(SkillNotes.MARKER) > note.indexOf("SKILL_CONTENT:"), "the note follows the skill text");
         for (String needed : List.of("START_WEBAPP.bat", "127.0.0.1:8756", "C:\\PDFCONTROL", "mbs_webapp.py", "pdfcontrol_status", "pdfcontrol_list_projects", "pdfcontrol_project_files",
             "pdfcontrol_start_check", "pdfcontrol_start_extract", "pdfcontrol_start_pairs", "pdfcontrol_start_compare", "pdfcontrol_start_workflow", "pdfcontrol_job_summary", "pdfcontrol_rapporten",
-            "pdfcontrol_compare_import", "pending_cloud_transfer", "NOT integrated", "run_command", "UNC"))
+            "pdfcontrol_compare_import", "pending_cloud_transfer", "NOT integrated", "list_dir", "make_dir", "copy_path", "Hoofdregel"))
             check(note.contains(needed), "note mentions " + needed);
         check(Skills.read(skills, "Productie-Projecten ", s -> s).contains(SkillNotes.MARKER), "the lookup stays case-insensitive");
         String other = Skills.read(skills, "other-skill", s -> s);
@@ -47,7 +47,7 @@ public final class SkillNotesTest {
         String compact = Skills.read(Skills.load(dir2), "productie-projecten", s -> s);
         check(compact.contains("SKILL_CONTENT:\n---\nname: productie-projecten") && compact.contains("urmeaza skillul pdfcontrol-octop"), "the adapted skill text is delivered first and unchanged");
         check(compact.contains(SkillNotes.MARKER) && compact.indexOf(SkillNotes.MARKER) > compact.indexOf("SKILL_CONTENT:"), "the compact note still follows the skill text");
-        check(compact.contains("pending_cloud_transfer") && compact.contains("NOT integrated") && compact.contains("run_command") && compact.contains("UNC"), "the compact note keeps what the text cannot know");
+        check(compact.contains("pending_cloud_transfer") && compact.contains("NOT integrated") && compact.contains("make_dir") && compact.contains("copy_path") && compact.contains("Hoofdregel"), "the compact note keeps what the text cannot know");
         check(compact.contains("pdfcontrol_drawing_import")&&compact.contains("localchat-import-din-desene.md"),"new drawing import route available even to adapted skills");
         for (String gone : List.of("START_WEBAPP.bat", "127.0.0.1:8756", "mbs_webapp.py", "pdfcontrol_start_extract", "pdfcontrol_compare_import", "start_wapening"))
             check(!compact.contains(gone), "the compact note drops the redundant toolchain text: " + gone);

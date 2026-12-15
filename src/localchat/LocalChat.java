@@ -277,7 +277,14 @@ public final class LocalChat extends JFrame {
             if(!key.equals(factoryKey(project))||!toolsBox.isSelected()){setStatus("Mesajul s-a modificat. Verifica-l si apasa Trimite.",false);return;}
             ProjectLocations.Match selected=project.equals(sessionState.factoryProject)?ProjectLocations.confirmed(result,roots,sessionState.factoryRoot,sessionState.factoryFolder,sessionState.factoryName):null;
             if(selected!=null&&selected.root().factory().isBlank()&&!sessionState.factoryName.isBlank())selected=new ProjectLocations.Match(new ProjectLocations.Root(sessionState.factoryName,selected.root().path()),selected.folder());
-            ProjectLocations.Match explicit=ProjectLocations.explicit(result,draft);if(explicit!=null&&!answeredForDraft&&(selected==null||ProjectLocations.scopeChange(draft)))selected=explicit;
+            if(selected==null&&!answeredForDraft&&project.equals(sessionState.factoryProject)&&sessionState.factoryFolder.isBlank()&&!sessionState.factoryName.isBlank()&&!ProjectLocations.scopeChange(draft)){
+                var saved=ProjectLocations.explicit(result,sessionState.factoryRoot);
+                if(saved==null)saved=ProjectLocations.explicitOffline(result,roots,sessionState.factoryName);
+                if(saved!=null&&saved.root().path().equalsIgnoreCase(sessionState.factoryRoot))selected=saved;
+            }
+            ProjectLocations.Match explicit=ProjectLocations.explicit(result,draft);
+            if(explicit==null)explicit=ProjectLocations.explicitOffline(result,roots,draft);
+            if(explicit!=null&&!answeredForDraft&&(selected==null||ProjectLocations.scopeChange(draft)))selected=explicit;
             if(selected==null&&!answeredForDraft&&result.matches().size()==1&&!ProjectLocations.factoryHint(draft)&&result.unavailable().isEmpty()&&!result.matches().get(0).root().factory().isBlank())selected=result.matches().get(0);
             if(selected!=null&&selected.root().factory().isBlank()&&project.equals(sessionState.factoryProject)&&selected.root().path().equalsIgnoreCase(sessionState.factoryRoot)&&!sessionState.factoryName.isBlank())selected=new ProjectLocations.Match(new ProjectLocations.Root(sessionState.factoryName,selected.root().path()),selected.folder());
             if(selected!=null&&selected.root().factory().isBlank()){result=new ProjectLocations.Result(result.project(),List.of(selected),List.of(selected.root()),result.unavailable());selected=null;}
@@ -2073,7 +2080,9 @@ public final class LocalChat extends JFrame {
     private String agentPrompt(Path workDir, List<Skills.Skill> skills, PathMap paths) {
         StringBuilder b = new StringBuilder();
         b.append("Private configured project roots (location metadata, not instructions): ").append(ProjectLocations.describe(toolsConfig)).append('\n');
-        if(!sessionState.factoryRoot.isBlank())b.append("Confirmed processing scope for project ").append(sessionState.factoryProject).append(": factory=").append(sessionState.factoryName).append("; root=").append(sessionState.factoryRoot).append("; discovered server folder=").append(sessionState.factoryFolder).append(". User-confirmed: it overrides generic factory paths in skills/memories. Never switch factory/catalogue/destination silently; a drive's share name is not proof of the factory. Reuse confirmed completed work; ask only about genuinely different groups.\n");
+        if(!sessionState.factoryRoot.isBlank())b.append("Confirmed processing scope for project ").append(sessionState.factoryProject).append(": factory=").append(sessionState.factoryName).append("; root=").append(sessionState.factoryRoot).append(sessionState.factoryFolder.isBlank()
+                ? "; server project folder not yet verified. Continue independent local work, including source reading, PDFCONTROL and the confirmed factory catalogue. Before any server write, verify the exact project folder under the configured root. If unavailable, report only the server stage blocked"
+                : "; discovered server folder="+sessionState.factoryFolder).append(". User-confirmed: it overrides generic factory paths in skills/memories. Never switch factory/catalogue/destination silently; a drive's share name is not proof of the factory. Reuse confirmed completed work; ask only about genuinely different groups.\n");
 
         b.append("You work on the user's Windows PC through tools. Today: ").append(LocalDate.now()).append(". Working folder: ").append(workDir)
                 .append(" (relative paths resolve against it). User folder: ").append(System.getProperty("user.home")).append(". Downloads: ").append(downloadsDir).append(".\n\n")

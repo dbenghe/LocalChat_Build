@@ -29,7 +29,7 @@ final class SkillNotes {
         + "- For operational project requests, execute all authorized stages to verified deliverables, not only an explanation or plan. Resume from recorded completed work. Read references/localchat-workflow.md for the tool mapping and evidence checklist.\n"
         + "- Visual PDF reading: pdfcontrol_read_page renders a page/crop locally with text/OCR. Images reach only the selected model when consent and confirmed visual support permit; otherwise do not claim visual inspection. Printed dimensions are evidence; pixel measurements are not.\n"
         + "- Drawing -> import: use pdfcontrol_drawing_import (local tables/OCR, factory catalogue, template XLSX); read references/localchat-import-din-desene.md when available. It returns evidence and unresolved fields, never guessed geometry.\n"
-        + "- Copy, network (UNC) and archive steps run through run_command and the file tools under the normal access control and approvals; never assume server access.\n";
+        + "- For explicitly requested server setup, use list_dir to verify the exact project and make_dir for missing standard folders from PROCEDURA_PROIECTE_MBS.md; use copy_path for eligible files and verify the result. A network failure blocks server operations only. Use the confirmed factory catalogue, keep missing Hoofdregel blank in the draft and ask once per unresolved Merk group after checking recorded decisions and completing independent work.\n";
 
     /** Marker of a skill text that already refers to the pdfcontrol-octop skill, so its toolchain text is up to date. */
     static final String ADAPTED_TEXT = "pdfcontrol-octop";
