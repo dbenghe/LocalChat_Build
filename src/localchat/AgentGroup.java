@@ -9,7 +9,7 @@ import java.util.function.Supplier;
 
 /** Explicit, bounded child tasks using the selected provider/model and independent histories. */
 final class AgentGroup {
-    static final int MAX_TASKS=3, PARALLELISM=2, CHILD_STEPS=16;
+    static final int MAX_TASKS=3, PARALLELISM=2;
     private int configuredParallelism;
     /** 0 = automatic: one child at a time on custom servers (a local model queues requests and a silent prefill hits the ~100 s proxy limit), two elsewhere (1.28.7). */
     AgentGroup parallelism(int value){configuredParallelism=Math.max(0,Math.min(MAX_TASKS,value));return this;}
@@ -36,7 +36,7 @@ final class AgentGroup {
     }
     static ChatClient.ToolSpec spec(){
         var task=Json.obj("type","object","properties",Json.obj("title",Json.obj("type","string","maxLength",100),"task",Json.obj("type","string","maxLength",12000)),"required",List.of("title","task"),"additionalProperties",false);
-        return new ChatClient.ToolSpec("run_agents","Run 1-3 scoped independent tasks with the current provider and model; at most two at a time (one at a time on custom servers). Each child receives only its own task and the current system instructions, fresh tools under the same permissions, a 16-step cap and cancellable provider requests without a shared wall-clock deadline. No recursive delegation. The application may schedule independent evidence checks automatically. Additional delegated actions still need the current task scope and permissions. Return actual outcomes and private local archives; verify each result before claiming completion.",Json.obj("type","object","properties",Json.obj("tasks",Json.obj("type","array","minItems",1,"maxItems",MAX_TASKS,"items",task)),"required",List.of("tasks"),"additionalProperties",false));
+        return new ChatClient.ToolSpec("run_agents","Run 1-3 scoped independent tasks with the current provider and model; at most two at a time (one at a time on custom servers). Each child receives only its own task and the current system instructions, fresh tools under the same permissions, progress checks and cancellable provider requests without a shared wall-clock deadline. No recursive delegation. The application may schedule independent evidence checks automatically. Additional delegated actions still need the current task scope and permissions. Return actual outcomes and private local archives; verify each result before claiming completion.",Json.obj("type","object","properties",Json.obj("tasks",Json.obj("type","array","minItems",1,"maxItems",MAX_TASKS,"items",task)),"required",List.of("tasks"),"additionalProperties",false));
     }
     String pendingEvidence(){Pending view=pending;List<Object> tasks=new ArrayList<>();for(State state:view.states)tasks.add(state.result!=null?state.result:state.interrupted(cancelled?"cancelled":"pending"));return Json.write(Json.obj("group_id",view.group,"model",view.model,"tasks",tasks,"status",cancelled?"cancelled":"pending","completion_pending",true,"agent_archive_directory",archiveDir.toString()));}
     void cancel(){cancelled=true;for(Agent child:children)child.cancel();ExecutorService running=executor;if(running!=null)running.shutdownNow();}
@@ -96,7 +96,7 @@ final class AgentGroup {
         String childLabel=label+" / "+task.title;
         try{
             if(cancelled||Thread.currentThread().isInterrupted())return notStarted(task,"cancelled","cancelled");
-            child=new Agent(factory.get()).maxSteps(CHILD_STEPS);state.child=child;children.add(child);child.outputLimit(outputLimit+reasoningReserve);child.thinking(thinking);
+            child=new Agent(factory.get());state.child=child;children.add(child);child.outputLimit(outputLimit+reasoningReserve);child.thinking(thinking);
             ContextGuard childGuard=new ContextGuard(contextLimit,outputLimit,autoCompact,threshold,1.25);childGuard.reasoningReserve=reasoningReserve;child.guard(childGuard);active.add(child);
             if(cancelled){child.cancel();return notStarted(task,"cancelled","cancelled");}
             parentUi.agentUpdate(group+"-"+(index+1),task.title,"running");

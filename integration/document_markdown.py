@@ -8,7 +8,7 @@ from pathlib import Path
 import argparse,contextlib,hashlib,html,io,json,os,re,socket,subprocess,sys,tempfile,time,zipfile
 from collections import Counter
 
-REVISION='2'
+REVISION='3'
 MARKITDOWN_VERSION='0.1.9'
 MAX_SOURCE=200*1024*1024
 PACKAGE=Path(__file__).resolve().parent
@@ -274,6 +274,18 @@ def _pdf_page(md,Info,document,index):
     missing=tokens(native)-tokens(text)
     if missing:
         text=native;backend+='-native-text-fallback';warnings.append('Oorspronkelijke PDF-tekst behouden wegens ontbrekende woorden in tabelconversie.')
+    if re.search(r'(?i)\bposnr\b',native) and re.search(r'(?i)\bbenaming\b',native):
+        try:
+            if str(PACKAGE) not in sys.path:sys.path.insert(0,str(PACKAGE))
+            sys.modules.setdefault('fitz',pymupdf)
+            from import_audit import grid
+            rows=grid(page)
+            if rows:
+                text+='\n\n### Artikelregels (OCR, visueel controleren)\nPosnr. | Benaming | Aant. | OCR-brontekst\n--- | --- | --- | ---\n'
+                text+='\n'.join(' | '.join(str(row[k]).replace('|',' ') for k in ('pos','omschrijving','aantal','ocr_raw')) for row in rows)
+                backend+='+table-ocr'
+                warnings.append('Controleer OCR-posities, diameters en aantallen op de tekening.')
+        except Exception as error:warnings.append('Tabel-OCR niet beschikbaar: '+str(error)[:160])
     return '## Pagina '+str(index+1)+'\n\n'+text,warnings,backend
 
 def _cached(folder,name,produce):

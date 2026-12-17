@@ -10,6 +10,26 @@ spec=importlib.util.spec_from_file_location('import_audit',Path(__file__).with_n
 audit=importlib.util.module_from_spec(spec);spec.loader.exec_module(audit)
 HEADER=['Merk','Instortvoorziening','Aantal','Eenheid','Lengte','Tekenbureau','Status tekening']
 
+class VectorTableTest(unittest.TestCase):
+    def test_grid(self):
+        import pymupdf as pdf
+        from unittest.mock import patch, Mock
+        doc=pdf.open()
+        page=doc.new_page()
+        for x,label in [(42,'Posnr.'),(70,'Benaming'),(213,'Aant.')]:
+            page.insert_text((x,100),label,fontsize=7)
+        for y in (105,119):
+            page.draw_rect((40,y,232,y+14))
+        proc=Mock(stdout=b'1-1. thermal break 1\n123 Gain 642 2\n')
+        with patch.dict(sys.modules,{'mbs_webapp':Mock()}),patch('subprocess.run',return_value=proc):
+            rows=audit.grid(page)
+            self.assertEqual([r['pos'] for r in rows],['1-1','123'])
+            self.assertTrue(rows[1]['ocr_diameter'])
+            self.assertEqual(rows[1]['ocr_raw'],'123 Gain 642 2')
+            proc.stdout=b'123 Gain 642 2'
+            self.assertEqual(audit.grid(page),[])
+        doc.close()
+
 def xlsx(path, rows, formula=False):
     data=[]
     for i,row in enumerate(rows,1):

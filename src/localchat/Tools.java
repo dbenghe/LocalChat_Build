@@ -97,7 +97,7 @@ final class Tools {
         }
     }
 
-    private static final class ToolError extends Exception {
+    static final class ToolError extends Exception {
         ToolError(String message) {
             super(message);
         }
@@ -348,11 +348,21 @@ final class Tools {
             if (ref != null) return callMcp(ref, a);
             return switch (call.name) {
                 case ToolRelevance.ENABLE -> enableTools(a);
-                case "list_dir" -> Result.ok(listDir(readable(str(a, "path", ".")), str(a, "sort", "name"), integer(a, "offset", 1)));
+                case "list_dir" -> {
+                    Path dir=readable(str(a,"path","."));
+                    String sort=str(a,"sort","name");
+                    int offset=integer(a,"offset",1);
+                    yield reads.local(dir,"list_dir",sort+"/"+offset,()->Result.ok(listDir(dir,sort,offset)));
+                }
                 case "find_files" -> Result.ok(findFiles(required(a, "pattern"), readable(str(a, "path", ".")), str(a, "sort", "path"), integer(a, "offset", 1)));
                 case "search_text" -> Result.ok(searchText(required(a, "query"), readable(str(a, "path", ".")),
                         str(a, "file_pattern", "*"), bool(a, "regex"), bool(a, "case_sensitive"), integer(a, "offset", 1)));
-                case "read_file" -> Result.ok(readRequestedFile(guardedRead(readable(required(a, "path"))), integer(a, "offset", 1), a.get("limit") == null ? null : integer(a, "limit", 400)));
+                case "read_file" -> {
+                    Path file=guardedRead(readable(required(a,"path")));
+                    int offset=integer(a,"offset",1);
+                    Integer limit=a.get("limit")==null?null:integer(a,"limit",400);
+                    yield reads.local(file,"read_file",offset+"/"+limit,()->Result.ok(readRequestedFile(file,offset,limit)));
+                }
                 case "extract_attachments" -> Result.ok(extractAttachments(readable(required(a, "path")), str(a, "destination", null), bool(a, "include_inline")));
                 case "write_file" -> Result.ok(writeFile(writable(required(a, "path")), requiredText(a, "content"), false));
                 case "append_file" -> Result.ok(writeFile(writable(required(a, "path")), requiredText(a, "content"), true));

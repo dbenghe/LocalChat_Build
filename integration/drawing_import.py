@@ -126,7 +126,12 @@ def read_pages(paths, project, use_ocr, bindings=None):
                 where={'path':str(path),'page':index+1};method='pdfcontrol_text_table';ocr_error=None
                 with contextlib.redirect_stdout(sys.stderr):rows,_=extractor.lees_artikel_tabel(page)
                 # The PDF is open in memory only; OCR never saves back into the original.
-                if use_ocr and (not rows or ocr.nodig(page)):
+                if use_ocr and not rows:
+                    try:
+                        rows=audit.grid(page)
+                        if rows:method='pdfcontrol_ocr_table'
+                    except Exception as error:ocr_error=str(error)[:300]
+                if use_ocr and method!='pdfcontrol_ocr_table' and (not rows or ocr.nodig(page)):
                     try:
                         with contextlib.redirect_stdout(sys.stderr):added=ocr.aanvullen(page,page.rotation);rows,_=extractor.lees_artikel_tabel(page)
                         if added:method='pdfcontrol_ocr_table'
@@ -415,7 +420,7 @@ def run(request, reports, package=None):
     rules=Path(catalogue.import_rules_path)
     if rules.is_file():sources[str(rules)]=audit.digest(rules)
     sources[str(Path(__file__).with_name('import_article_rules.py'))]=audit.digest(Path(__file__).with_name('import_article_rules.py'))
-    cache_key=hashlib.sha256(json.dumps({'version':VERSION,'request':request,'sources':sources,'implementation':{str(p):audit.digest(p) for p in [Path(__file__),package/'mbs_controles_extra.py',package/'mbs_ocr_artikelen.py',package/'mbs_artikelcatalogus.py']}},sort_keys=True).encode()).hexdigest()
+    cache_key=hashlib.sha256(json.dumps({'version':VERSION,'request':request,'sources':sources,'implementation':{str(p):audit.digest(p) for p in [Path(__file__),Path(audit.__file__),package/'mbs_controles_extra.py',package/'mbs_ocr_artikelen.py',package/'mbs_artikelcatalogus.py']}},sort_keys=True).encode()).hexdigest()
     reports=Path(reports);reports.mkdir(parents=True,exist_ok=True)
     path=reports/('drawing-import-'+project+'-'+cache_key+'.json')
     if path.is_file():

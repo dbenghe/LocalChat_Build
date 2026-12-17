@@ -30,6 +30,8 @@ def main():
     hooks=importlib.util.module_from_spec(spec);spec.loader.exec_module(hooks);hooks.apply(package)
     alias_path=package/'mbs_controles_extra.py'
     if alias_path.is_file():
+        spec=importlib.util.spec_from_file_location('table_grid_hooks',integration/'apply_table_grid.py')
+        table_hooks=importlib.util.module_from_spec(spec);spec.loader.exec_module(table_hooks);table_hooks.apply(alias_path)
         spec=importlib.util.spec_from_file_location('kozijn_alias_hooks',integration/'apply_kozijn_alias.py')
         alias_hooks=importlib.util.module_from_spec(spec);spec.loader.exec_module(alias_hooks);alias_hooks.apply(alias_path)
         spec=importlib.util.spec_from_file_location("dimension_ink_hooks",integration/"apply_dimension_ink.py")

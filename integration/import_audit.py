@@ -3,7 +3,7 @@ import argparse, collections, csv, hashlib, html, io, json, re, sys, time
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-VERSION = 3
+VERSION = 4
 FACTORIES = {'soest', 'veenoord', 'alphen', 'lelystad'}
 MAX_BYTES = 100 * 1024 * 1024
 
@@ -114,6 +114,12 @@ def canonical(description, catalogue):
 def audit_rows(records, catalogue):
     issues = []
     for record in records:
+        if record['fields'].get('merk') and number(record['fields'].get('hoofdregel')) and number(record['fields']['hoofdregel'])>0:
+            record['catalogue']={'status':'hoofdregel','codes':[],'physical_equivalence_verified':False}
+            for field,value in [('tekenbureau','14337'),('status tekening','20')]:
+                if field in record['fields'] and record['fields'][field]!=value:
+                    issues.append(dict(path=record['path'],sheet=record['sheet'],row=record['row'],merk=record['merk'],code='field_mismatch',field=field,expected=value,actual=record['fields'][field]))
+            continue
         result, codes = canonical(record['description'], catalogue)
         record['catalogue'] = {'status': result['status'], 'codes': codes,
                                'base_name': result.get('basisnaam', ''),
@@ -164,6 +170,48 @@ def bind_merk(text, path, marks, project):
     return next(iter(candidates)) if len(candidates) == 1 else None
 
 
+def grid(page):
+    import pymupdf as fitz, subprocess, mbs_webapp as web
+    words=[(w[4].lower().rstrip('.'),fitz.Rect(w[:4])*page.rotation_matrix) for w in page.get_text('words')]
+    for label,pos in words:
+        if label!='posnr':continue
+        header={k:r for k,r in words if abs(r.y0-pos.y0)<3 and pos.x0<=r.x0<pos.x0+400}
+        if 'benaming' not in header or 'aant' not in header:continue
+        desc,end=header['benaming'],header['aant']
+        boxes=sorted([r for d in page.get_drawings() if abs((r:=d['rect']*page.rotation_matrix).x0-pos.x0)<6 and abs(r.x1-end.x1)<6 and r.y0>=pos.y1-1 and 9<r.height<30 and len(d['items'])==1],key=lambda r:r.y0)
+        if not boxes or boxes[0].y0-pos.y1>10:continue
+        rows=[]
+        for box in boxes:
+            if rows and abs(rows[-1].y1-box.y0)>1:break
+            rows.append(box)
+        cmd=web._tesseract_cmd()
+        td=web._tessdata_prefix()
+        for scale in [5,7]:
+            mat=fitz.Matrix(scale,scale)
+            pix=page.get_pixmap(matrix=mat,clip=rows[0]|rows[-1],colorspace=fitz.csGRAY)
+            for box in rows:
+                for x in [box.x0,desc.x0-4,end.x0-3.5,box.x1]:
+                    pix.set_rect((fitz.Rect(x-1,box.y0,x+1,box.y1)*mat).irect,[255])
+                for y in (box.y0,box.y1):
+                    pix.set_rect((fitz.Rect(box.x0,y-1,box.x1,y+1)*mat).irect,[255])
+            args=[cmd,'stdin','stdout','-l','eng','--psm','6']
+            if td:args+=['--tessdata-dir',td]
+            data=subprocess.run(args,input=pix.tobytes(),capture_output=True,timeout=25,check=True)
+            lines=[s.strip() for s in data.stdout.decode().splitlines() if s.strip()]
+            if len(lines)!=len(rows):continue
+            result=[]
+            for box,line in zip(rows,lines):
+                m=re.fullmatch(r'([A-Za-z]?\d+(?:-\d+)?)\.?\s+(.+?)\s+(\d+)',line)
+                if not m:break
+                code,name,qty=m.groups()
+                # Retain the raw OCR reading. Diameter candidates require visual review.
+                candidate=re.sub(r'(?i)^(Gain|Spuwer\s+PVC)\s+[69](\d{2})$',r'\1 Ø\2',name)
+                result.append(dict(pos=code,omschrijving=candidate,aantal=qty,rect=box*page.derotation_matrix,
+                                   ocr_raw=line,ocr_diameter=name!=candidate))
+            if len(result)==len(rows):return result
+    return []
+
+
 def drawing_rows(paths, marks, project):
     import contextlib
     import pymupdf
@@ -182,6 +230,19 @@ def drawing_rows(paths, marks, project):
                     issues.append(dict(location, code='drawing_merk_unconfirmed')); continue
                 # Existing local table extractor. Scans are explicitly incomplete; never a false pass.
                 with contextlib.redirect_stdout(sys.stderr): rows, _ = extractor.lees_artikel_tabel(page)
+                method='pdfcontrol_text_table'
+                if not rows:
+                    try:
+                        rows=grid(page)
+                        if not rows and re.search(r'(?i)\b(?:benaming|instortvoorzieningen)\b',text):
+                            import mbs_ocr_artikelen as ocr
+                            with contextlib.redirect_stdout(sys.stderr):
+                                if ocr.aanvullen(page,page.rotation):rows,_=extractor.lees_artikel_tabel(page)
+                        if rows:
+                            method='pdfcontrol_ocr_table'
+                            issues.append(dict(location,code='ocr_visual_review_required'))
+                    except Exception as exc:
+                        issues.append(dict(location,code='ocr_failed',detail=str(exc)[:240]))
                 if not rows:
                     issues.append(dict(location, code='drawing_table_unreadable',
                                        note='Run local PDFCONTROL OCR for this page; no absence conclusion.')); continue
@@ -189,15 +250,16 @@ def drawing_rows(paths, marks, project):
                     rect = row.get('rect')
                     evidence.append(dict(location, pos=row.get('pos', ''), description=row.get('omschrijving', ''),
                                          quantity=str(row.get('aantal', '')), bbox=list(rect) if rect is not None else None,
-                                         method='pdfcontrol_text_table',
-                                         ocr_uncertain=bool(row.get('ocr_diameter'))))
+                                         method=method, ocr_raw=row.get('ocr_raw'),
+                                         ocr_uncertain=method=='pdfcontrol_ocr_table' or bool(row.get('ocr_diameter'))))
     return evidence, issues
 
 
 def compare_drawings(records, evidence, catalogue):
     issues, comparisons = [], []
     by_mark = collections.defaultdict(list)
-    for record in records: by_mark[record['merk']].append(record)
+    for record in records:
+        if record['catalogue'].get('status')!='hoofdregel':by_mark[record['merk']].append(record)
     pages = collections.defaultdict(list)
     for item in evidence: pages[(item['path'], item['page'], item['merk'])].append(item)
     covered = set()
@@ -257,15 +319,16 @@ def compare_drawings(records, evidence, catalogue):
 
 def report_html(report):
     e=lambda value:html.escape(str(value),quote=True)
-    labels={'article_unresolved':'Artikel niet bevestigd in fabriekscatalogus','drawing_article_unresolved':'Tekenartikel niet bevestigd in fabriekscatalogus','length_required':'Lengte vereist','drawings_not_selected':'Tekeningen niet geselecteerd; alleen cataloguscontrole','catalogue_row_excluded':'Catalogusregel uitgesloten','unit_mismatch':'Eenheid wijkt af','catalogue_unit_unconfirmed':'Cataloguseenheid onbevestigd','no_readable_drawing_table_for_merk':'Geen leesbaar tekenrenvooi voor merk','quantity_mismatch':'Aantal wijkt af','drawing_article_not_found_in_table':'Geen eenduidige automatische renvooikoppeling; ontbreken niet bewezen','drawing_rows_ambiguous':'Meerdere mogelijke renvooiregels; koppeling onbevestigd','drawing_article_not_in_import':'Catalogusidentiteit wijkt af; importkoppeling onbevestigd','length_dimension_review':'Lengtemaat afzonderlijk te bevestigen'}
+    labels={'ocr_visual_review_required':'Controleer de OCR-regels op de tekening','ocr_failed':'OCR mislukt','drawing_table_unreadable':'Geen leesbaar artikelrenvooi','drawing_merk_unconfirmed':'Geen unieke koppeling met een importmerk','article_unresolved':'Artikel niet bevestigd in fabriekscatalogus','drawing_article_unresolved':'Tekenartikel niet bevestigd in fabriekscatalogus','length_required':'Lengte vereist','drawings_not_selected':'Tekeningen niet geselecteerd; alleen cataloguscontrole','catalogue_row_excluded':'Catalogusregel uitgesloten','unit_mismatch':'Eenheid wijkt af','catalogue_unit_unconfirmed':'Cataloguseenheid onbevestigd','no_readable_drawing_table_for_merk':'Geen leesbaar tekenrenvooi voor merk','quantity_mismatch':'Aantal wijkt af','drawing_article_not_found_in_table':'Geen eenduidige automatische renvooikoppeling; ontbreken niet bewezen','drawing_rows_ambiguous':'Meerdere mogelijke renvooiregels; koppeling onbevestigd','drawing_article_not_in_import':'Catalogusidentiteit wijkt af; importkoppeling onbevestigd','length_dimension_review':'Lengtemaat afzonderlijk te bevestigen'}
     unknown=[item for item in report['issues'] if item['code']=='article_unresolved']
     rows=''.join('<tr><td>'+e(labels.get(item['code'],item['code']))+'</td>'+''.join('<td>'+e(item.get(k,''))+'</td>' for k in ('merk','description','path','sheet','row','drawing','page'))+'</tr>' for item in report['issues'])
+    evidence=''.join('<tr>'+''.join('<td>'+e(item.get(k,''))+'</td>' for k in ('merk','page','pos','description','quantity','ocr_raw'))+'</tr>' for item in report.get('drawing_evidence',[]))
     return ('<!doctype html><html lang="nl"><meta charset="utf-8"><title>Fabriekscatalogus en importcontrole</title><style>'
       'body{font:14px system-ui;margin:24px;color:#202124;background:#fff}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:6px;text-align:left;overflow-wrap:anywhere}th{background:#eee}.waarschuwing{border:2px solid #c87600;padding:12px}</style>'
       '<h1>Fabriekscatalogus en importcontrole</h1><p>Project '+e(report['project'])+' / MBS '+e(report['factory'].title())+'</p>'
       '<p class="waarschuwing"><strong>'+str(len(unknown))+' importregels zonder bevestigde cataloguskoppeling.</strong> Dit is geen goedgekeurde import. Geen automatische vervanging van andere lengtes of afwerkingen.</p>'
       '<p>Alleen-lezen controle; productiebronnen blijven ongewijzigd. Geen modelaanroep. Namen bewijzen geen fysieke gelijkwaardigheid. Bronbestanden en SHA-256 staan in het JSON-bewijs.</p>'
-      '<table><tr>'+''.join('<th>'+e(k)+'</th>' for k in ('Waarschuwing','Merk','Artikel','Importbestand','Werkblad','Rij','Tekening','Pagina'))+'</tr>'+rows+'</table></html>')
+      '<table><tr>'+''.join('<th>'+e(k)+'</th>' for k in ('Waarschuwing','Merk','Artikel','Importbestand','Werkblad','Rij','Tekening','Pagina'))+'</tr>'+rows+'</table><h2>Uitgelezen tekenregels</h2><table><tr><th>Merk</th><th>Pagina</th><th>Positie</th><th>Benaming</th><th>Aantal</th><th>OCR-brontekst</th></tr>'+evidence+'</table></html>')
 
 
 def run(request, output, package=None):

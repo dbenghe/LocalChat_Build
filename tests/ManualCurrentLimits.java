@@ -26,7 +26,7 @@ public final class ManualCurrentLimits {
             throw new AssertionError("1.25.1 duration policy is not marked as replaced");
         if (!text.contains("## Compactare fara plafon artificial (1.25.2)"))
             throw new AssertionError("current compaction section missing");
-        if (AgentGroup.MAX_TASKS != 3 || AgentGroup.PARALLELISM != 2 || AgentGroup.CHILD_STEPS != 16)
+        if (AgentGroup.MAX_TASKS != 3 || AgentGroup.PARALLELISM != 2 || !agents.contains("continuare automata"))
             throw new AssertionError("agent constants drifted");
         if (!AgentGroup.spec().description.contains("without a shared wall-clock deadline"))
             throw new AssertionError("run_agents no longer states the absent shared deadline");

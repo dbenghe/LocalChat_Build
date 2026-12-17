@@ -1,3 +1,9 @@
+## 1.33.44 — Artikeltabellen en voortgang van agents
+
+- De importcontrole leest ook getekende tabelregels onder Posnr., Benaming en Aant. OCR blijft herkenbaar en vereist visuele controle. Hoofdregels worden apart gehouden.
+- Agents kunnen na vijftien bewerkingen doorgaan. Gelijke bestandslezingen, PDFCONTROL-documentpagina’s en maplijsten worden binnen de opdracht gedeeld zolang de bestandskenmerken gelijk blijven.
+- Voor Soest is de lokale bron Artikele_Soest.xlsx. Ontbrekende eenheden blijven open.
+
 ## 1.33.43 — Hergebruik binnen één opdracht
 
 - Na compactie blijven de namen en bestandsverwijzingen van geladen skills beschikbaar. Voor ontbrekende details kan het model een gerichte passage opvragen.
