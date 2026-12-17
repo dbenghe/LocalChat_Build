@@ -8,7 +8,7 @@ from pathlib import Path
 import argparse,contextlib,hashlib,html,io,json,os,re,socket,subprocess,sys,tempfile,time,zipfile
 from collections import Counter
 
-REVISION='3'
+REVISION='4'
 MARKITDOWN_VERSION='0.1.9'
 MAX_SOURCE=200*1024*1024
 PACKAGE=Path(__file__).resolve().parent
@@ -281,8 +281,8 @@ def _pdf_page(md,Info,document,index):
             from import_audit import grid
             rows=grid(page)
             if rows:
-                text+='\n\n### Artikelregels (OCR, visueel controleren)\nPosnr. | Benaming | Aant. | OCR-brontekst\n--- | --- | --- | ---\n'
-                text+='\n'.join(' | '.join(str(row[k]).replace('|',' ') for k in ('pos','omschrijving','aantal','ocr_raw')) for row in rows)
+                text+='\n\n### Artikelregels (OCR, visueel controleren)\nPosnr. | Benaming | Aant.\n--- | --- | ---\n'
+                text+='\n'.join(' | '.join(str(row[k]).replace('|',' ') for k in ('pos','omschrijving','aantal')) for row in rows)
                 backend+='+table-ocr'
                 warnings.append('Controleer OCR-posities, diameters en aantallen op de tekening.')
         except Exception as error:warnings.append('Tabel-OCR niet beschikbaar: '+str(error)[:160])

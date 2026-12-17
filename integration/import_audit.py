@@ -3,7 +3,7 @@ import argparse, collections, csv, hashlib, html, io, json, re, sys, time
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-VERSION = 4
+VERSION = 5
 FACTORIES = {'soest', 'veenoord', 'alphen', 'lelystad'}
 MAX_BYTES = 100 * 1024 * 1024
 
@@ -170,6 +170,33 @@ def bind_merk(text, path, marks, project):
     return next(iter(candidates)) if len(candidates) == 1 else None
 
 
+def vector_reading(code,name,strokes,left,divider,right):
+    """Correct ambiguous OCR only when the corresponding CAD strokes agree."""
+    digits=[s for s in strokes if left<s[0].x0 and s[0].x1<divider]
+    digits.sort(key=lambda s:s[0].x0)
+    if code.startswith('9') and code.isdecimal() and len(digits)==len(code):
+        r,pts=digits[0]
+        if (len(pts)>=10 and .35*r.height<r.width<.8*r.height
+                and pts[0].x-pts[1].x>.6*r.width
+                and max(pts[0].y,pts[1].y)<r.y0+.08*r.height
+                and pts[2].x<r.x0+.25*r.width and .3<(pts[2].y-r.y0)/r.height<.55
+                and pts[-1].x<r.x0+.25*r.width and pts[-1].y>r.y0+.7*r.height
+                and len(set((round(p.x,2),round(p.y,2)) for p in pts))==len(pts)):
+            code='5'+code[1:]
+    match=re.fullmatch(r'(?i)(Gain|Spuwer\s+PVC)\s+([469]?)\s*(\d{2})',name)
+    if match:
+        letters=[s for s in strokes if divider<s[0].x0 and s[0].x1<right]
+        for r,pts in letters:
+            if not (len(pts)>=10 and pts[0]==pts[-1] and .55*r.height<r.width<r.height):continue
+            if sum(b.x0>r.x1 for b,_ in letters)!=2:continue
+            for b,line in letters:
+                if (len(line)==2 and line[0].x!=line[1].x and (line[0].x-line[1].x)*(line[0].y-line[1].y)<0
+                        and r.x0<b.x0<r.x0+.35*r.width and r.x1-.35*r.width<b.x1<r.x1
+                        and b.y0<r.y0 and b.y1>r.y1 and b.height<1.8*r.height):
+                    return code,match[1]+' Ø'+match[3]
+    return code,name
+
+
 def grid(page):
     import pymupdf as fitz, subprocess, mbs_webapp as web
     words=[(w[4].lower().rstrip('.'),fitz.Rect(w[:4])*page.rotation_matrix) for w in page.get_text('words')]
@@ -178,12 +205,20 @@ def grid(page):
         header={k:r for k,r in words if abs(r.y0-pos.y0)<3 and pos.x0<=r.x0<pos.x0+400}
         if 'benaming' not in header or 'aant' not in header:continue
         desc,end=header['benaming'],header['aant']
-        boxes=sorted([r for d in page.get_drawings() if abs((r:=d['rect']*page.rotation_matrix).x0-pos.x0)<6 and abs(r.x1-end.x1)<6 and r.y0>=pos.y1-1 and 9<r.height<30 and len(d['items'])==1],key=lambda r:r.y0)
+        drawings=page.get_drawings()
+        boxes=sorted([r for d in drawings if abs((r:=d['rect']*page.rotation_matrix).x0-pos.x0)<6 and abs(r.x1-end.x1)<6 and r.y0>=pos.y1-1 and 9<r.height<30 and len(d['items'])==1],key=lambda r:r.y0)
         if not boxes or boxes[0].y0-pos.y1>10:continue
         rows=[]
         for box in boxes:
             if rows and abs(rows[-1].y1-box.y0)>1:break
             rows.append(box)
+        strokes=[]
+        for d in drawings:
+            r=d['rect']*page.rotation_matrix
+            if (rows[0].x0<r.x0<rows[0].x1 and rows[0].y0<r.y0<rows[-1].y1
+                    and d['items'] and all(i[0]=='l' for i in d['items'])):
+                points=[i[1]*page.rotation_matrix for i in d['items']]+[d['items'][-1][2]*page.rotation_matrix]
+                strokes.append((r,points))
         cmd=web._tesseract_cmd()
         td=web._tessdata_prefix()
         for scale in [5,7]:
@@ -204,10 +239,13 @@ def grid(page):
                 m=re.fullmatch(r'([A-Za-z]?\d+(?:-\d+)?)\.?\s+(.+?)\s+(\d+)',line)
                 if not m:break
                 code,name,qty=m.groups()
+                original=name
+                code,name=vector_reading(code,name,[(r,v) for r,v in strokes if box.y0<r.y0 and r.y1<box.y1],
+                                         box.x0,desc.x0-4,end.x0-3.5)
                 # Retain the raw OCR reading. Diameter candidates require visual review.
                 candidate=re.sub(r'(?i)^(Gain|Spuwer\s+PVC)\s+[69](\d{2})$',r'\1 Ø\2',name)
                 result.append(dict(pos=code,omschrijving=candidate,aantal=qty,rect=box*page.derotation_matrix,
-                                   ocr_raw=line,ocr_diameter=name!=candidate))
+                                   ocr_raw=line,ocr_diameter=original!=candidate))
             if len(result)==len(rows):return result
     return []
 

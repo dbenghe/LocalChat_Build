@@ -1,3 +1,8 @@
+## 1.33.45 — Positie en diameter in getekende artikeltabellen
+
+- De tabelcontrole en de Markdown-lezer toetsen een mogelijke verwisseling van 5 en 9 aan de getekende cijfercontour. Bij Gain en Spuwer PVC wordt ook het doorgestreepte diameterteken herkend.
+- De leesweergave geeft één interpretatie per rij. De ruwe OCR-tekst blijft beschikbaar in het controlerapport. Eerdere conversies worden opnieuw opgebouwd.
+
 ## 1.33.44 — Artikeltabellen en voortgang van agents
 
 - De importcontrole leest ook getekende tabelregels onder Posnr., Benaming en Aant. OCR blijft herkenbaar en vereist visuele controle. Hoofdregels worden apart gehouden.

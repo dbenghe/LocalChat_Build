@@ -11,6 +11,27 @@ audit=importlib.util.module_from_spec(spec);spec.loader.exec_module(audit)
 HEADER=['Merk','Instortvoorziening','Aantal','Eenheid','Lengte','Tekenbureau','Status tekening']
 
 class VectorTableTest(unittest.TestCase):
+    def test_vector_disambiguation(self):
+        import pymupdf as pdf
+        from math import cos,sin,pi
+        def stroke(points):
+            pts=[pdf.Point(x,y) for x,y in points]
+            return pdf.Rect(min(p.x for p in pts),min(p.y for p in pts),
+                            max(p.x for p in pts),max(p.y for p in pts)),pts
+        five=stroke([(14,0),(10,0),(10,4),(12,3),(14,4),(15,6),(15,8),(14,9),(12,10),(10,9),(10,8)])
+        zero=stroke([(20,0),(24,0),(24,10),(20,10),(20,0)])
+        oval=[(65+3*cos(i*pi/8),5+4*sin(i*pi/8)) for i in range(16)]
+        diam=stroke(oval+[oval[0]])
+        slash=stroke([(67,0),(63,10)])
+        tail=[stroke([(70,0),(70,10)]),stroke([(74,0),(77,10)])]
+        def read(first,slanted):
+            return audit.vector_reading('900','Spuwer PVC 419',[first,zero,zero,diam,*slanted,*tail],1,40,90)
+        self.assertEqual(read(five,[slash]),('500','Spuwer PVC Ø19'))
+        nine=stroke([(15,3),(14,1),(12,0),(10,1),(10,4),(12,5),(14,4),(15,3),(15,8),(13,10),(10,9)])
+        self.assertEqual(read(nine,[slash]),('900','Spuwer PVC Ø19'))
+        self.assertEqual(read(nine,[]),('900','Spuwer PVC 419'))
+        self.assertEqual(audit.vector_reading('900','Other 419',[],1,40,90),('900','Other 419'))
+
     def test_grid(self):
         import pymupdf as pdf
         from unittest.mock import patch, Mock
