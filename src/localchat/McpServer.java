@@ -37,6 +37,8 @@ final class McpServer implements AutoCloseable {
 
     final String name;
     private final Process process;
+    final String projectsRoot;
+    boolean available(){return process.isAlive() && failure==null;}
     private final Writer stdin;
     private final Map<Long, CompletableFuture<Object>> pending = new ConcurrentHashMap<>();
     private final AtomicLong nextId = new AtomicLong();
@@ -51,6 +53,7 @@ final class McpServer implements AutoCloseable {
         pb.environment().put("PYTHONIOENCODING", "utf-8");
         pb.environment().put("PYTHONUTF8", "1");
         pb.environment().putAll(env);
+        projectsRoot=pb.environment().get("PDFCONTROL_PROJECTS_ROOT");
         process = pb.start();
         stdin = new BufferedWriter(new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8));
         daemon("mcp-" + name + "-out", this::readStdout);

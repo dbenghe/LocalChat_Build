@@ -346,11 +346,11 @@ public final class Release11211Test {
         ToolLoopGuard loop = new ToolLoopGuard();
         ChatClient.ToolCall skill = new ChatClient.ToolCall("s1", "read_skill", Map.of("name", "pdfcontrol-octop"));
         check(loop.before(skill) == null, "first read_skill runs");
-        loop.completed(skill, Tools.Result.ok("full skill text"));
+        loop.completed(skill, Tools.Result.ok("Skill: pdfcontrol-octop\nSKILL_CONTENT:\nfull skill text"));
         Tools.Result again = loop.before(new ChatClient.ToolCall("s2", "read_skill", Map.of("name", "pdfcontrol-octop")));
         check(again != null && !again.isError, "second read_skill is answered from memory before a compaction");
         loop.afterCompaction();
-        check(loop.before(new ChatClient.ToolCall("s3", "read_skill", Map.of("name", "pdfcontrol-octop"))) == null, "after a compaction read_skill returns the full text again");
+        check(loop.before(new ChatClient.ToolCall("s3", "read_skill", Map.of("name", "pdfcontrol-octop"))) != null && loop.resumedSkills().contains("pdfcontrol-octop"), "after compaction retain the skill index");
         ChatClient.ToolCall list = new ChatClient.ToolCall("l1", "list_stray_files", Map.of("path", "."));
         check(loop.before(list) == null, "list_stray_files is an ordinary read");
     }
@@ -379,7 +379,7 @@ public final class Release11211Test {
                 });
                 check(text[0].contains("Hard rules") && text[0].contains("scratch folder") && text[0].contains("Output or Controle") && text[0].contains("without a question"), "hard rules in the prompt, language " + lang);
                 check(text[0].contains(FeatureTest.<Object>call(app[0], "scratchDir", new Class<?>[]{}).toString()), "prompt names the scratch folder, " + lang);
-                check(text[0].contains("after a compaction or a cut history call read_skill again"), "read_skill wording, " + lang);
+                check(text[0].contains("After compaction reuse loaded skills"), "read_skill wording, " + lang);
                 for (String key : List.of("Modificare pe server: confirmare necesara", "Curatare fisiere ajutatoare: confirmare necesara", "Comanda atinge o cale de server (analiza aproximativa, deci confirmarea listeaza tot ce atinge calea):\n{0}"))
                     check(I18n.contains(key), "catalog has " + key + " for " + lang);
             }

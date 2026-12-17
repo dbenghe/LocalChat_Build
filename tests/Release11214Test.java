@@ -136,7 +136,9 @@ public final class Release11214Test {
     }
 
     public static void main(String[] args) throws Exception {
-        Path home = Files.createTempDirectory(Files.createDirectories(Path.of(System.getProperty("localchat.home"))), "r11214-");
+        // Keep the isolated fixture short enough for the Windows PDF delivery staging path.
+        Path base = Files.createDirectories(Path.of(System.getProperty("localchat.home")));
+        Path home = Files.createDirectory(base.resolve(java.util.UUID.randomUUID().toString().substring(0,8)));
         Path pack = Path.of(System.getProperty("audit.package"));
         Path engine = Files.createDirectories(home.resolve("pdfcontrol"));
         try (Stream<Path> files = Files.list(pack)) {

@@ -163,6 +163,6 @@ final class ContextGuard {
     }
     /** 1.28.11: hard rules and skill constraints must survive a compaction word for word. */
     static final String KEEP_RULES="Preserve verbatim, never paraphrase or drop: hard rules about the scratch folder, helper files and server copies, user prohibitions, and the constraints and steps of skills already read. ";
-    /** Number of compactions done by this guard; the agent reloads skills after a change. */
+    /** Number of compactions done by this guard; loaded skill references survive the change. */
     int compactions;
 }

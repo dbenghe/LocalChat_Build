@@ -65,6 +65,7 @@ final class Agent {
     private static final Object MUTATION_LOCK=new Object();
     private final ToolLoopGuard loopGuard=new ToolLoopGuard();
     private int seenCompactions;
+    private String resumedSkills="";
     private ContextGuard guard;
     Agent guard(ContextGuard value){guard=value;return this;}
     private final ChatClient client = new ChatClient();
@@ -141,7 +142,7 @@ final class Agent {
             }
             final List<ChatClient.ToolSpec> specs=specs(); // recomputed per step: localchat_enable_tools takes effect on the next request
             final List<ChatClient.ToolSpec> requestSpecs=limitFinal||discoveryFinal?List.of():interactionFailures==0?specs:interactionFailures==1?List.of(ComposerAssist.spec()):List.of();
-            String effectiveSystem=system+(protocolRepairs>0?ToolProtocol.REPAIR:"")+(interactionFailures>0?INTERACTION_REPAIR:"")+(interactionFailures>1?INTERACTION_TEXT:"")+(discoveryRepairs>0?DISCOVERY_REPAIR+discoveryHint:"")+(hostResultRepairs>0?HostResultRecovery.INSTRUCTION:"")+(discoveryFinal?DISCOVERY_TEXT:"")+(limitFinal?STEP_LIMIT_TEXT:"");
+            String effectiveSystem=system+resumedSkills+(protocolRepairs>0?ToolProtocol.REPAIR:"")+(interactionFailures>0?INTERACTION_REPAIR:"")+(interactionFailures>1?INTERACTION_TEXT:"")+(discoveryRepairs>0?DISCOVERY_REPAIR+discoveryHint:"")+(hostResultRepairs>0?HostResultRecovery.INSTRUCTION:"")+(discoveryFinal?DISCOVERY_TEXT:"")+(limitFinal?STEP_LIMIT_TEXT:"");
             boolean nativeCodex=p==Provider.CODEX;
             client.retainToolResult(conversation);
             if(guard!=null){
@@ -150,6 +151,9 @@ final class Agent {
                 client.outputLimit(guard.outputLimit());
                 if(guard.compactions!=seenCompactions){
                     seenCompactions=guard.compactions;loopGuard.afterCompaction();
+                    String next=loopGuard.resumedSkills();
+                    effectiveSystem=system+next+effectiveSystem.substring(system.length()+resumedSkills.length());
+                    resumedSkills=next;
                     // A native continuation accepts only its pending result, so apply the compacted view in a fresh thread.
                     if(nativeCodex){client.closeNative();guard.resetAnchor();}
                 }

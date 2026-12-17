@@ -1,3 +1,9 @@
+## 1.33.43 — Hergebruik binnen één opdracht
+
+- Na compactie blijven de namen en bestandsverwijzingen van geladen skills beschikbaar. Voor ontbrekende details kan het model een gerichte passage opvragen.
+- De hoofdtaak en de parallelle agents delen de ingelezen skilltekst, de beschikbare PDFCONTROL-status (maximaal één minuut) en dezelfde projectinventaris. De inventaris wordt opnieuw opgevraagd als de mapinhoud of de aanvraag verandert. Nieuwe opdrachten beginnen zonder gedeelde resultaten.
+- Fouten, voortgang van taken, rapportopdrachten en schrijfacties vallen buiten dit hergebruik.
+
 ## 1.33.42 — Context bij Codex-gereedschappen
 
 - Gebruik voor de contextgrens de laatste Codex-aanvraag. De cumulatieve tokenstatistiek blijft beschikbaar voor het verbruik.

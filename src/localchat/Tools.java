@@ -115,6 +115,8 @@ final class Tools {
     private Path developmentSource;
     Tools development(Path source,boolean enabled){developmentSource=enabled?source.toAbsolutePath().normalize():null;return this;}
     private final Context ctx;
+    private TurnReads reads=new TurnReads();
+    Tools shareReads(Tools parent){reads=parent.reads;return this;}
     private final List<Skills.Skill> skills;
     private final Map<String, McpRef> mcpTools = new LinkedHashMap<>();
     private final ThreadLocal<List<String>> notes = ThreadLocal.withInitial(ArrayList::new); // told to the model with the current call's result; per thread because read-only calls may run in parallel
@@ -369,7 +371,7 @@ final class Tools {
                 case "pdfcontrol_prepare_fast_import" -> prepareFastImport(a);
                 case "pdfcontrol_fix_missing_pairs" -> fixMissingPairs(a);
                 case "pdfcontrol_compare_server_revisions" -> compareServerRevisions(a);
-                case "read_skill" -> Result.ok(Skills.read(skills, required(a, "name"), ctx.paths()::text));
+                case "read_skill" -> readSkill(required(a,"name"));
                 case SelfDevelopment.TOOL -> develop(a);
                 case "save_rule" -> Result.ok(saveRule(required(a, "rule"),str(a,"scope","global"),str(a,"project",memoryProject)));
                 default -> Result.error("Tool necunoscut: " + call.name);
@@ -1438,12 +1440,25 @@ final class Tools {
         return "Regula a fost salvata in " + f;
     }
 
+    private Result readSkill(String name) throws IOException {
+        for(var skill:skills)if(skill.name().equalsIgnoreCase(name.trim()))
+            return reads.skill(skill.file(),()->Result.ok(Skills.read(skills,name,ctx.paths()::text)));
+        return Result.ok(Skills.read(skills,name,ctx.paths()::text));
+    }
+
+    private Result query(McpRef ref,String name,Map<String,Object> args,long timeout) throws IOException {
+        var server=ref.server();
+        if(!ref.tool().readOnly || !server.available() || !"pdfcontrol".equalsIgnoreCase(server.name))
+            return server.call(name,args,timeout);
+        return reads.pdf(server,server.projectsRoot,name,args,()->server.call(name,args,timeout));
+    }
+
     private Result callMcp(McpRef ref, Map<String, Object> args) throws IOException, ToolError {
         if (PdfAutoFill.defaults(ref.tool().name)) {
             Map<String, Object> filled;
             try {
                 filled = PdfAutoFill.fill(ref.tool().name, args, ctx.workDir(), (tool, a) -> {
-                    try {Result p = ref.server().call(tool, a, 60_000); if (p.isError) throw new IllegalStateException(p.text); return Json.parse(p.text);}
+                    try {Result p = query(ref,tool, a, 60_000); if (p.isError) throw new IllegalStateException(p.text); return Json.parse(p.text);}
                     catch (IOException error) {throw new IllegalStateException(error.getMessage(), error);}
                 });
             } catch (IllegalArgumentException error) {throw new ToolError(error.getMessage());}
@@ -1454,7 +1469,7 @@ final class Tools {
         if (!ref.tool().readOnly) {
             allow(Access.RUN, "Tool " + ref.server().name + ": " + ref.tool().name, clip(Json.write(args), 1500));
         }
-        Result r = ref.server().call(ref.tool().name, args, 15 * 60_000L);
+        Result r = query(ref,ref.tool().name, args, 15 * 60_000L);
         if(!r.isError&&(ref.tool().name.startsWith("pdfcontrol_start_")||ref.tool().name.equals("pdfcontrol_regenerate_report"))){
             Object record=Json.parse(r.text);String id=Json.str(record,"job_id"),project=String.valueOf(args.get("project"));
             if(id!=null&&Set.of("pending","running").contains(java.util.Objects.toString(Json.str(record,"status"),""))){
